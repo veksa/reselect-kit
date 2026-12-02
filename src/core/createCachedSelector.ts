@@ -17,7 +17,6 @@ import {
 import type {
   GetParamsFromSelectors,
   GetStateFromSelectors,
-  IsAny,
   SelectorArray,
   SelectorResultArray,
 } from './types';
@@ -100,50 +99,23 @@ export type PolymorphicCachedOptions<
   | ((state: GetStateFromSelectors<InputSelectors>, ...params: KeySelectorParams) => unknown)
   | CreateCachedSelectorOptions<InputSelectors, Result, KeySelectorParams>;
 
-type StateOfSelector<S> = S extends (state: infer State, ...args: any[]) => any ? State : never;
-
-type AnyStateFlags<InputSelectors extends SelectorArray> =
-  InputSelectors[number] extends infer InputSelector
-    ? InputSelector extends unknown
-      ? IsAny<StateOfSelector<InputSelector>>
-      : never
-    : never;
-
-/**
- * `true` when some input selectors declare a concrete `state` and others fall
- * back to an implicit `any`, which would silently turn the combiner's
- * arguments and the result into `any`.
- */
-export type HasMixedAnyState<InputSelectors extends SelectorArray> =
-  true extends AnyStateFlags<InputSelectors>
-    ? false extends AnyStateFlags<InputSelectors>
-      ? true
-      : false
-    : false;
-
-export type ImplicitAnyStateError =
-  'Some input selectors have an implicitly `any` state while others are typed, so the combiner arguments and the result silently degrade to `any`. Annotate `state` on every input selector.';
-
 /** The second call of `createCachedSelector(...)`. */
-export type CachedSelectorFactory<InputSelectors extends SelectorArray, Result> =
-  HasMixedAnyState<InputSelectors> extends true
-    ? (error: ImplicitAnyStateError) => never
-    : {
-        <KeySelectorParams extends KeySelectorParamsConstraint<InputSelectors>>(
-          keySelector: (
-            state: GetStateFromSelectors<InputSelectors>,
-            ...params: KeySelectorParams
-          ) => unknown,
-        ): OutputCachedSelector<InputSelectors, Result, KeySelectorParams>;
+export type CachedSelectorFactory<InputSelectors extends SelectorArray, Result> = {
+  <KeySelectorParams extends KeySelectorParamsConstraint<InputSelectors>>(
+    keySelector: (
+      state: GetStateFromSelectors<InputSelectors>,
+      ...params: KeySelectorParams
+    ) => unknown,
+  ): OutputCachedSelector<InputSelectors, Result, KeySelectorParams>;
 
-        <
-          KeySelectorParams extends KeySelectorParamsConstraint<InputSelectors> = [
-            ...InputParams<InputSelectors>,
-          ],
-        >(
-          options: CreateCachedSelectorOptions<InputSelectors, Result, KeySelectorParams>,
-        ): OutputCachedSelector<InputSelectors, Result, KeySelectorParams>;
-      };
+  <
+    KeySelectorParams extends KeySelectorParamsConstraint<InputSelectors> = [
+      ...InputParams<InputSelectors>,
+    ],
+  >(
+    options: CreateCachedSelectorOptions<InputSelectors, Result, KeySelectorParams>,
+  ): OutputCachedSelector<InputSelectors, Result, KeySelectorParams>;
+};
 
 /**
  * Creates a selector with a cache entry per key, the key chosen by a key
