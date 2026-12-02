@@ -252,8 +252,19 @@ type ElementsAtGivenIndex<ArrayOfTuples extends readonly unknown[][], Index exte
 type Intersect<Tuple extends readonly unknown[]> = Tuple extends []
   ? unknown
   : Tuple extends [infer Head, ...infer Tail]
-    ? Head & Intersect<Tail>
+    ? IntersectTwo<Head, Intersect<Tail>>
     : Tuple[number];
+
+/**
+ * `A & B`, or just `A` when the two are the same type: `{ id } & { id }` is
+ * `{ id }`. Selectors several levels deep otherwise repeat the same props once
+ * per level, and the type grows until TypeScript gives up on it. Equality is
+ * strict, as mutual assignability would take `{ id }` for `{ id; size?: number }`.
+ *
+ * @internal
+ */
+type IntersectTwo<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? A : A & B;
 
 /**
  * Merges a tuple of arrays into a single tuple, intersecting types at each index.

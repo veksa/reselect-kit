@@ -10,15 +10,16 @@ import {
   type CreateSelectorOptions,
   createSelector,
   type InputParams,
+  type InputState,
+  type MemoizedSelector,
   type KeySelector,
-  type OutputSelector,
 } from './createSelector';
 import type {
   GetParamsFromSelectors,
   GetStateFromSelectors,
   IsAny,
-  Selector,
   SelectorArray,
+  SelectorResultArray,
 } from './types';
 
 /** A key selector typed with the parameters of the input selectors. */
@@ -81,14 +82,14 @@ export type OutputCachedSelector<
   InputSelectors extends SelectorArray,
   Result,
   KeySelectorParams extends readonly unknown[] = InputParams<InputSelectors>,
-> = Selector<
-  GetStateFromSelectors<InputSelectors>,
+> = MemoizedSelector<
+  InputState<InputSelectors>,
   Result,
-  CachedSelectorParams<InputSelectors, KeySelectorParams>
-> &
-  Pick<OutputSelector<InputSelectors, Result>, 'resultFunc' | 'dependencies' | 'recomputations'> & {
-    keySelector: KeySelector<GetStateFromSelectors<InputSelectors>>;
-  };
+  CachedSelectorParams<InputSelectors, KeySelectorParams>,
+  SelectorResultArray<InputSelectors>
+> & {
+  keySelector: KeySelector<InputState<InputSelectors>>;
+};
 
 /** The second call: a key selector, or options holding one. */
 export type PolymorphicCachedOptions<

@@ -1,7 +1,6 @@
 import type {
   GetParamsFromSelectors,
   GetStateFromSelectors,
-  Selector,
   SelectorArray,
   SelectorResultArray,
 } from './types';
@@ -59,20 +58,35 @@ export type InputState<InputSelectors extends SelectorArray> = InputSelectors ex
   : GetStateFromSelectors<InputSelectors>;
 
 /** A selector made by {@link createSelector}. */
-export type OutputSelector<InputSelectors extends SelectorArray, Result> = Selector<
+export type OutputSelector<InputSelectors extends SelectorArray, Result> = MemoizedSelector<
   InputState<InputSelectors>,
   Result,
-  InputParams<InputSelectors>
-> & {
+  InputParams<InputSelectors>,
+  SelectorResultArray<InputSelectors>
+>;
+
+/**
+ * A selector made by {@link createSelector}, typed by what it takes and
+ * returns rather than by its input selectors. A selector built on others
+ * would otherwise carry their whole graph in its type, which grows with every
+ * level until TypeScript stops instantiating it ("excessively deep").
+ */
+export interface MemoizedSelector<
+  State,
+  Result,
+  Params extends readonly any[],
+  CombinerArgs extends readonly unknown[],
+> {
+  (state: State, ...params: Params): Result;
   /** The combiner, unmemoized. */
-  resultFunc: Combiner<InputSelectors, Result>;
+  resultFunc: (...results: CombinerArgs) => Result;
   /** The input selectors. */
-  dependencies: InputSelectors;
+  dependencies: SelectorArray;
   /** How many times the combiner has run, over all cache entries. */
   recomputations: () => number;
   /** Present when the selector was given one. */
-  keySelector?: KeySelector<GetStateFromSelectors<InputSelectors>>;
-};
+  keySelector?: KeySelector<State>;
+}
 
 /** The memoized state of one cache entry. */
 interface Entry {
