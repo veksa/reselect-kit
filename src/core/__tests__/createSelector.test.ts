@@ -95,6 +95,23 @@ describe('createSelector', () => {
     expect(value.recomputations()).toBe(2);
   });
 
+  test('compares array keys part by part', () => {
+    const value = createSelector([items, itemId], (all, id) => ({ value: all[id].value }), {
+      keySelector: (_: State, props: { id: number }) => ['item', props.id],
+      cacheLifetime: SWEEP_INTERVAL,
+    });
+    const state = makeState();
+    const one = value(state, { id: 1 });
+
+    expect(value(state, { id: 1 })).toBe(one);
+    expect(value(state, { id: 2 })).toEqual({ value: 20 });
+    expect(value.recomputations()).toBe(2);
+
+    runSweeps();
+    runSweeps();
+    expect(value(state, { id: 1 })).not.toBe(one);
+  });
+
   test('exposes the combiner, the inputs and the key selector', () => {
     const combiner = (all: State['items']) => all;
     const keySelector = (_: State, props: { id: number }) => props.id;

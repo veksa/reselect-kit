@@ -211,6 +211,20 @@ const findNode = (root: Node, args: IArguments): Node => {
 };
 
 /**
+ * Walks the key tree along the parts of an array key. The length comes first,
+ * so `['a']` and `['a', undefined]` do not reach the same entry.
+ */
+const findKeyNode = (root: Node, key: readonly unknown[]): Node => {
+  let node = child(root, key.length);
+
+  for (let i = 0; i < key.length; i++) {
+    node = child(node, key[i]);
+  }
+
+  return node;
+};
+
+/**
  * Removes a node that holds nothing, then its ancestors that are left holding
  * nothing. A level with object children is kept: a `WeakMap` cannot tell
  * whether it is empty, and its children go with their key objects anyway.
@@ -270,9 +284,11 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
 
   let recomputations = 0;
 
-  // Without a key selector: the key tree. With one: a map from its keys.
+  // Without a key selector: the key tree. With one: a map from its keys, and a
+  // key tree of its own for array keys.
   const root = newNode(null, undefined);
   const byKey = new Map<unknown, Entry>();
+  const keyRoot = newNode(null, undefined);
 
   // Entries that can expire; only tracked with a `cacheLifetime`.
   const live = cacheLifetime === undefined ? null : new Set<Entry>();
@@ -383,15 +399,27 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
             ? keyOf!(state, args[1])
             : keyOf!.apply(null, args as unknown as unknown[]);
 
-      let found = byKey.get(key);
+      if (Array.isArray(key)) {
+        // A composed array key is compared part by part, as one level each.
+        const node = findKeyNode(keyRoot, key);
 
-      if (found === undefined) {
-        found = newEntry(null, key);
-        byKey.set(key, found);
-        track(found);
+        if (node.entry === null) {
+          node.entry = newEntry(node, undefined);
+          track(node.entry);
+        }
+
+        entry = node.entry;
+      } else {
+        let found = byKey.get(key);
+
+        if (found === undefined) {
+          found = newEntry(null, key);
+          byKey.set(key, found);
+          track(found);
+        }
+
+        entry = found;
       }
-
-      entry = found;
 
       // Calls with different arguments may share a key, so they are compared too.
       if (entry.state === state && entry.params !== null && sameParams(entry.params, args)) {
