@@ -4,26 +4,29 @@
 [![npm downloads](https://img.shields.io/npm/dm/reselect-kit.svg?style=flat-square)](https://www.npmjs.com/package/reselect-kit)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](LICENSE.md)
 
-A powerful toolkit that extends the capabilities of @veksa/reselect and @veksa/re-reselect by providing utilities for advanced selector composition, safe property access, and optimized caching. This library helps you build more maintainable and efficient Redux selectors with enhanced type safety and functional programming patterns.
+Memoized selectors for Redux, with the tools to compose them: keyed caches,
+safe path access, chains, bound and adapted selectors, and props-aware hooks.
+It has its own selector core and depends on nothing but `react` and
+`react-redux`.
 
 > **About this package**
 >
 > `reselect-kit` continues [sgrishchenko/reselect-utils](https://github.com/sgrishchenko/reselect-utils),
 > keeping its full commit history. That project is no longer maintained, so the
 > work moved here under a new name rather than staying on a fork of a dormant
-> repository. The API is the same — only the package name changed, from
-> `@veksa/reselect-utils` to `reselect-kit`.
+> repository.
 
 ## Features
 
+- **Own selector core** - `createSelector` with a keyed cache per argument set, and `createCachedSelector` for an explicit key
 - **Chain Selector Pattern** - Build selector pipelines with fluent interfaces for complex data transformations
 - **Powerful Path Selectors** - Safely traverse and select nested object properties with protection against null/undefined
 - **Bound Selectors** - Create selectors with predefined parameters for reuse across components
 - **Adapted Selectors** - Transform selector parameters to simplify composition and reuse
 - **Enhanced Structured Selectors** - Better typed alternatives to createStructuredSelector with caching support
 - **Batched Store Reads** - Read a whole group of selectors through a single store subscription with `useSelectors`
-- **Key Selector Composition** - Compose key selectors for complex cache keys in re-reselect
-- **Custom Caching** - Optimize performance with advanced garbage collection and cache strategies
+- **Key Selector Composition** - Compose key selectors into one cache key
+- **Cache lifetime** - Drop cache entries nobody has read for a while, swept by one shared timer
 - **TypeScript Support** - Full TypeScript type definitions with strict typing
 
 ## Installation
@@ -35,13 +38,41 @@ against on every commit, together with every minor up to 7.0.
 
 ```bash
 # npm
-npm install reselect-kit
+npm install reselect-kit react-redux
 
 # yarn
-yarn add reselect-kit
+yarn add reselect-kit react-redux
 ```
 
-### Upgrading from 1.0.x
+`react` and `react-redux` (9.2 or later) are peer dependencies; nothing else is
+installed.
+
+### Upgrading from 1.x
+
+2.0 replaces `@veksa/reselect`, `@veksa/re-reselect` and `@veksa/react-redux`
+with the kit's own core and the official `react-redux`. Remove those packages
+and import `createSelector` and `createCachedSelector` from `reselect-kit`.
+
+- **Array form only.** Input selectors are passed as an array:
+  `createSelector([a, b], combiner)`, `createCachedSelector([a, b], combiner)(keySelector)`.
+- **Options.** `createSelector` takes `{ keySelector, resultEqualityCheck, cacheLifetime }`.
+  `memoize`, `argsMemoize`, `memoizeOptions` and friends are gone: every cache
+  entry keeps its last result, and `resultEqualityCheck` decides whether a new
+  result replaces it.
+- **Cache objects are gone.** `TreeCache`, `IntervalMapCache`, `cacheObject` and
+  `selectorCreator` are removed. Use `cacheLifetime` (milliseconds) to drop
+  entries nobody reads, and start the sweeper once with `initGarbageCollector()`.
+- **Chain options.** `ChainSelectorOptions.createSelectorOptions` returns
+  `{ resultEqualityCheck, cacheLifetime }` instead of `{ selectorCreator, cacheObject }`.
+- **Removed from selectors:** `getMatchingSelector`, `removeMatchingSelector`,
+  `clearCache` and `cache`.
+- **The key selector is required** by `createCachedSelector`: an options object
+  with neither `keySelector` nor `keySelectorCreator` throws when it is created,
+  not on the first read.
+- **Hooks** subscribe through `react-redux`, so the store comes from its
+  `<Provider>`.
+
+### Upgrading from 1.0.x to 1.1
 
 Props are no longer a type parameter of their own: a selector is typed by the
 tuple of arguments it takes after `state`, and a parametric selector is simply
@@ -74,74 +105,39 @@ Two more consequences of the same change:
 
 ## Examples
 
-### Comparing @veksa/reselect, @veksa/re-reselect, and reselect-kit
-
-#### Problem: Working with optional nested data
-
-Imagine we need to select a nested property from a state object that might not exist at every level.
-
-#### @veksa/reselect implementation
+### Selectors
 
 ```typescript
-import { createSelector } from '@veksa/reselect';
+import { createSelector, createCachedSelector } from 'reselect-kit';
 
-const getUser = (state) => state.user;
+const getUsers = (state: State) => state.users;
+const getUserId = (state: State, props: { userId: string }) => props.userId;
 
-const getUserAddress = createSelector(getUser, (user) => {
-  // Need null checks at each level
-  if (user && user.contact && user.contact.address) {
-    return user.contact.address;
-  }
-  return undefined;
-});
+// One cache entry per argument set: an inline `{ userId }` reaches the same
+// entry on every call, so the result keeps its reference.
+const getUser = createSelector([getUsers, getUserId], (users, userId) => users[userId]);
 
-// Usage:
-const address = getUserAddress(state); // May be undefined
+getUser(state, { userId: '123' });
+
+// An explicit key: calls with the same key share one entry.
+const getUserName = createCachedSelector(
+  [getUsers, getUserId],
+  (users, userId) => users[userId]?.name,
+)((state, props) => props.userId);
 ```
 
-With standard @veksa/reselect, you need to handle potential null/undefined values at each level with conditional checks.
-
-#### @veksa/re-reselect solution
-
-```typescript
-import { createCachedSelector } from '@veksa/re-reselect';
-
-const getUser = (state) => state.user;
-const getUserId = (state, userId) => userId;
-
-// Using re-reselect for caching by userId
-const getUserAddressByUserId = createCachedSelector(getUser, getUserId, (user, userId) => {
-  // Still need null checks for nested properties
-  const targetUser = user[userId];
-  if (targetUser && targetUser.contact && targetUser.contact.address) {
-    return targetUser.contact.address;
-  }
-  return undefined;
-})((state, userId) => userId);
-
-// Usage with better caching by userId:
-const address = getUserAddressByUserId(state, '123');
-```
-
-@veksa/re-reselect adds caching benefits but still requires the same null checks for property access.
-
-#### reselect-kit solution
+### Safe nested access
 
 ```typescript
 import { createPathSelector } from 'reselect-kit';
 
-// Clean path selection with built-in null handling
 const getUser = createPathSelector((state) => state.user);
-
-// For parametric selectors
 const getUserByUserId = createPathSelector((state, props) => state.users?.[props.userId]);
 
 // Walking the path builds a selector; calling it reads the store
-const address = getUser.address()(state); // Safely returns undefined if path is broken
-const userAddress = getUserByUserId.address()(state, { userId: '123' }); // With parameters
+const address = getUser.address()(state); // undefined if the path is broken
+const userAddress = getUserByUserId.address()(state, { userId: '123' });
 ```
-
-reselect-kit provides safer property access with path selectors that handle null/undefined values automatically.
 
 ### Basic Usage Patterns
 
@@ -191,12 +187,10 @@ const getUserIdFromProps = createPropSelector<{ userId: number }>().userId();
 #### Bound Selector
 
 ```typescript
-import { createSelector } from '@veksa/reselect';
-import { createBoundSelector } from 'reselect-kit';
+import { createSelector, createBoundSelector } from 'reselect-kit';
 
 const getUserByName = createSelector(
-  (state) => state.users,
-  (state, props) => props.userName,
+  [(state) => state.users, (state, props) => props.userName],
   (users, userName) => users[userName],
 );
 
@@ -209,13 +203,10 @@ const admin = getAdmin(state); // Same as getUserByName(state, {userName: 'admin
 #### Adapted Selector
 
 ```typescript
-import { createSelector } from '@veksa/reselect';
-import { createAdaptedSelector } from 'reselect-kit';
+import { createSelector, createAdaptedSelector } from 'reselect-kit';
 
 const getUserByNameAndRole = createSelector(
-  (state) => state.users,
-  (state, props) => props.userName,
-  (state, props) => props.userRole,
+  [(state) => state.users, (state, props) => props.userName, (state, props) => props.userRole],
   (users, userName, userRole) => users[userName][userRole],
 );
 
@@ -317,6 +308,55 @@ const keySelector = stringComposeKeySelectors(
 
 ### Core Functions
 
+#### createSelector
+
+```typescript
+createSelector(inputSelectors, combiner, options?);
+```
+
+Runs the input selectors with the selector's arguments and the combiner with
+their results. The cache holds an entry per argument set: each argument after
+`state` is one level of the key, and a plain-object argument (props) adds its
+own keys and values, so an inline `{ id }` reaches the same entry on every call.
+Object arguments are keyed by reference in a `WeakMap`, so they do not keep
+their entries alive.
+
+Each entry returns its result again when called with the same state, and
+otherwise reruns the input selectors and recomputes only when one of their
+results changed.
+
+| Option                | What it does                                                                                          |
+| --------------------- | ----------------------------------------------------------------------------------------------------- |
+| `keySelector`         | `(state, ...params) => key`: the key is the whole cache key, and calls with equal keys share an entry |
+| `resultEqualityCheck` | `(previous, next) => boolean`: when true, the previous result is returned and its reference kept      |
+| `cacheLifetime`       | milliseconds: entries not read for that long are dropped by the sweeper                               |
+
+The selector exposes `resultFunc`, `dependencies`, `recomputations()` and, when
+given one, `keySelector`.
+
+#### createCachedSelector
+
+```typescript
+createCachedSelector(inputSelectors, combiner)(keySelector);
+createCachedSelector(inputSelectors, combiner)({ keySelector, resultEqualityCheck, cacheLifetime });
+createCachedSelector(inputSelectors, combiner)({ keySelectorCreator });
+```
+
+`createSelector` with a required key selector, given in a second call. The key
+selector may declare params the input selectors do not read, such as an extra
+cache dimension; the finished selector takes both.
+
+#### initGarbageCollector
+
+```typescript
+initGarbageCollector();
+```
+
+Starts the one timer that sweeps every selector created with `cacheLifetime`,
+every 10 seconds. An entry lives up to one interval longer than its lifetime;
+reading it refreshes it. Without the collector nothing expires. Calling it more
+than once does nothing, and the timer never keeps a Node process alive.
+
 #### createChainSelector
 
 Creates a selector that can be chained with map and chain methods.
@@ -362,8 +402,7 @@ const getUserPostsById = createChainSelector(propSelector)
   .chain((props) => {
     // Use the props to create a targeted selector
     return createSelector(
-      (state) => state.users[props.userId],
-      (state) => state.posts,
+      [(state) => state.users[props.userId], (state) => state.posts],
       (user, posts) => posts.filter((post) => post.authorId === user.id),
     );
   })
@@ -401,7 +440,7 @@ What each level knows about its key differs:
 - a `map` level derives a plain `() => output`, never a cached selector, so its
   key is its base's own and is composed once at build time. A chain of `map`s
   over a plain (uncached) selector composes to the default key, and the built
-  selector then carries neither `keySelector` nor `cache`;
+  selector then carries no `keySelector`;
 - a `chain` level cannot know its key at build time, because the selector it
   derives exists only per call and may itself be cached — chaining a bound
   cached selector off a plain base is the ordinary case. So it always carries a
@@ -449,7 +488,7 @@ createAdaptedSelector(selector, propsAdapter);
 #### createCachedStructuredSelector
 
 Creates a structured selector with caching support. The second call takes either
-re-reselect's options object or the key selector on its own.
+options object or the key selector on its own.
 
 ```typescript
 createCachedStructuredSelector(selectors)({ keySelector });
@@ -459,9 +498,8 @@ The key selector is typed from the batch, so its `state` and props are the ones
 the batch reads.
 
 The second call needs a way to derive the key: a `keySelector`, given on its own
-or inside the options, or a `keySelectorCreator` that produces one. re-reselect
-types both as optional, so an options object carrying neither compiles and then
-throws on the first read.
+or inside the options, or a `keySelectorCreator` that produces one. An options
+object carrying neither throws when the selector is created.
 
 #### createEmptySelector
 
@@ -518,7 +556,7 @@ const getUserStats = createSequenceSelector([
 #### createCachedSequenceSelector
 
 The cached counterpart of `createSequenceSelector`: the second call takes
-re-reselect's options, with the key selector typed from the group.
+the same options, with the key selector typed from the group.
 
 ```typescript
 const getPostStats = createCachedSequenceSelector([
@@ -593,9 +631,9 @@ const keySelector = stringComposeKeySelectors(
 
 #### arrayComposeKeySelectors
 
-The same composition, producing an array key instead of a string — for cache
-objects that take multi-part keys, such as [TreeCache](#treecache). Nested array
-keys are flattened.
+The same composition, producing an array key instead of a string. Nested array
+keys are flattened. A cached selector compares an array key part by part, so
+`['123', 'details']` reaches the same entry on every call.
 
 ```typescript
 const keySelector = arrayComposeKeySelectors(
@@ -621,7 +659,7 @@ const commaComposeKeySelectors = createKeySelectorComposer(
 
 #### createKeySelectorCreator
 
-Builds the `keySelectorCreator` that re-reselect calls to derive a selector's key
+Builds the `keySelectorCreator` that `createCachedSelector` calls to derive a selector's key
 from its inputs: it collects the key selectors of every cached input, flattens
 already-composed ones, drops duplicates and the default key, and composes what is
 left with the given composer.
@@ -651,8 +689,8 @@ with, and the merged result carries to the levels after it.
 
 ```typescript
 type ChainSelectorOptions = {
-  // called per level, so each one gets its own cache object
-  createSelectorOptions?: () => { selectorCreator; cacheObject };
+  // called per level
+  createSelectorOptions?: () => { resultEqualityCheck?; cacheLifetime? };
   keySelectorComposer?: KeySelectorComposer;
 };
 ```
@@ -671,69 +709,13 @@ import { setDebugMode } from 'reselect-kit';
 setDebugMode(process.env.NODE_ENV !== 'production');
 ```
 
-### Cache Objects
+## Performance
 
-#### TreeCache
-
-Implements a hierarchical cache structure for nested key support. Unlike flat cache objects, TreeCache allows for efficiently caching and retrieving selectors with complex, multi-part keys.
-
-Pair it with [arrayComposeKeySelectors](#arraycomposekeyselectors), which is what
-produces the multi-part keys it exists for.
-
-```typescript
-import { FlatObjectCache } from '@veksa/re-reselect';
-import { TreeCache } from 'reselect-kit';
-
-// The options object is required; `cacheObjectCreator` inside it is not, and
-// defaults to a FlatObjectCache per level
-const cache = new TreeCache({
-  cacheObjectCreator: () => new FlatObjectCache(),
-});
-
-// Use with complex keys (automatically normalized to arrays)
-const complexKey = ['user', 123, 'profile'];
-cache.set(complexKey, selectorInstance);
-const selector = cache.get(complexKey);
-```
-
-#### IntervalMapCache and Garbage Collection
-
-A time-based cache implementation with automatic garbage collection for unused selectors to prevent memory leaks.
-
-```typescript
-import { IntervalMapCache, initGarbageCollector } from 'reselect-kit';
-
-// Initialize garbage collector to clean up stale cache entries
-initGarbageCollector();
-
-// Create a cache that automatically manages memory
-const cache = new IntervalMapCache();
-
-// Items not accessed within the cache lifetime will be automatically purged
-cache.set('key', selectorData);
-```
-
-The sweep runs on a 10-second interval and evicts entries untouched for that
-long; reading an entry refreshes it. `initGarbageCollector` schedules through
-`window`, so it is a no-op where there is none — on the server the cache simply
-keeps what it is given. Calling it more than once does not stack collectors.
-
-### Comparing with @veksa/reselect and @veksa/re-reselect
-
-| Feature                     | @veksa/reselect | @veksa/re-reselect | reselect-kit         |
-| --------------------------- | --------------- | ------------------ | -------------------- |
-| Basic memoization           | ✓               | ✓                  | ✓ (via dependencies) |
-| Parametric memoization      | ×               | ✓                  | ✓ (via dependencies) |
-| Safe nested property access | ×               | ×                  | ✓                    |
-| Fluent selector chains      | ×               | ×                  | ✓                    |
-| Parameter binding           | ×               | ×                  | ✓                    |
-| Parameter adaptation        | ×               | ×                  | ✓                    |
-| Advanced key composition    | ×               | Limited            | ✓                    |
-| Cache garbage collection    | ×               | ×                  | ✓                    |
-| Hierarchical caching        | ×               | ×                  | ✓                    |
-| Props-aware React hooks     | ×               | ×                  | ✓                    |
-| Batched store subscription  | ×               | ×                  | ✓                    |
-| Typescript support          | ✓               | ✓                  | ✓ (enhanced)         |
+The core is measured against the reselect + re-reselect pair it replaces with
+the benchmarks in `src/__compat__` (`yarn bench:core`, `yarn measure:memory`);
+see [BASELINE.md](src/__compat__/BASELINE.md). Keyed reads run about 3–5× faster, and
+a keyed entry takes a fraction of the memory, since there is no whole selector
+per key.
 
 ## Contributing
 
