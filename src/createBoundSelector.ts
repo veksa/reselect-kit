@@ -51,7 +51,7 @@ export type BoundSelectorOptions<S, P2, P1 extends Partial<P2>, R> = {
  * The default binding strategy: applies the binding to the props the caller
  * passed, hands them to the base selector, and puts them back as they were.
  *
- * Almost every binding is a single key — `bound(selector, { positionId })` —
+ * Almost every binding is a single key — `bound(selector, { itemId })` —
  * and specialising it removes the two allocations the generic path costs per
  * call: the `{ result, rollback }` object and the `rollback` closure. On a
  * graph with a bound selector per row those are the calls that dominate.

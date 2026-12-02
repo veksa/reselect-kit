@@ -1,0 +1,88 @@
+{
+  "plain.values": [
+    "D(0.0002)",
+    "D(0.0002)",
+    "D(0.0002)",
+    "D(0.0003)"
+  ],
+  "plain.identity": {
+    "sameArgs": true,
+    "otherProductUpdate": true,
+    "equalValue": true,
+    "changedValue": false
+  },
+  "plain.recomputations": 3,
+  "cached.values": [
+    "1.1001",
+    "2.1001",
+    "1.1001",
+    "2.1001",
+    "1.1001",
+    "2.1006",
+    "1.1011",
+    "2.1006",
+    "1.1011",
+    "2.1016",
+    "1.1021",
+    "2.1016"
+  ],
+  "cached.recomputations": 7,
+  "cached.offerRecomputations": 12,
+  "sharedKey.values": [
+    "1.1000",
+    "1.1002",
+    "1.1000"
+  ],
+  "sharedKey.recomputations": 3,
+  "chain.values": [
+    "D(1.1000)",
+    "D(1.1000)",
+    "D(1.2000)"
+  ],
+  "chain.identity": {
+    "unrelatedUpdate": true,
+    "ownUpdate": false
+  },
+  "struct.values": [
+    {
+      "quantity": 2,
+      "lineId": 10
+    },
+    {
+      "quantity": 5,
+      "lineId": 10
+    }
+  ],
+  "struct.identity": {
+    "unrelatedUpdate": true,
+    "quantityChange": false
+  },
+  "seq.values": [
+    2,
+    1
+  ],
+  "seq.identity": {
+    "unrelatedUpdate": true
+  },
+  "adapted.value": {
+    "quantity": 1,
+    "lineId": 11
+  },
+  "empty.value": null,
+  "stream.checksum": -672521468,
+  "stream.identityKept": 398295,
+  "stream.recomputations": 2199,
+  "stream.offerRecomputations": 400016,
+  "hooks.texts": [
+    "1.10002.10002.1000/dark",
+    "1.30002.10002.1000/dark",
+    "1.30002.10002.1000/dark",
+    "1.30002.10002.1000/light",
+    "1.30002.50002.5000/light"
+  ],
+  "hooks.renders": {
+    "cell1": 2,
+    "cell2": 2,
+    "pair": 3
+  }
+}

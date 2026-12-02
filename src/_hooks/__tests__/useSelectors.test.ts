@@ -11,12 +11,12 @@ const StoreProvider = Provider as unknown as (props: {
   children?: ReactNode;
 }) => ReactNode;
 
-type Quote = { bid: number; ask: number };
-type State = { quotes: Record<string, Quote>; ui: { theme: string } };
-type Props = { symbol: string };
+type Offer = { floor: number; ceiling: number };
+type State = { offers: Record<string, Offer>; ui: { theme: string } };
+type Props = { product: string };
 
 const initialState: State = {
-  quotes: { EURUSD: { bid: 1, ask: 2 } },
+  offers: { EURUSD: { floor: 1, ceiling: 2 } },
   ui: { theme: 'dark' },
 };
 
@@ -55,9 +55,9 @@ const dispatch = async (store: ReturnType<typeof createMockStore>, next: State) 
   });
 };
 
-const selectSymbol = (_state: State, props: Props) => props.symbol;
-const selectBid = (state: State, props: Props) => state.quotes[props.symbol].bid;
-const selectAsk = (state: State, props: Props) => state.quotes[props.symbol].ask;
+const selectProduct = (_state: State, props: Props) => props.product;
+const selectFloor = (state: State, props: Props) => state.offers[props.product].floor;
+const selectCeiling = (state: State, props: Props) => state.offers[props.product].ceiling;
 
 describe('useSelectors', () => {
   test('returns every selector result keyed by its name', () => {
@@ -66,29 +66,29 @@ describe('useSelectors', () => {
     const { result } = renderHook(
       () =>
         useSelectors(
-          { symbol: selectSymbol, bid: selectBid, ask: selectAsk },
-          { symbol: 'EURUSD' },
+          { product: selectProduct, floor: selectFloor, ceiling: selectCeiling },
+          { product: 'EURUSD' },
         ),
       { wrapper: wrapperWith(store) },
     );
 
-    expect(result.current).toEqual({ symbol: 'EURUSD', bid: 1, ask: 2 });
+    expect(result.current).toEqual({ product: 'EURUSD', floor: 1, ceiling: 2 });
   });
 
   test('keeps the result reference across renders that changed nothing', () => {
     const store = createMockStore(initialState);
 
     const { result, rerender } = renderHook(
-      ({ props }) => useSelectors({ bid: selectBid, ask: selectAsk }, props),
+      ({ props }) => useSelectors({ floor: selectFloor, ceiling: selectCeiling }, props),
       {
         wrapper: wrapperWith(store),
-        initialProps: { props: { symbol: 'EURUSD' } },
+        initialProps: { props: { product: 'EURUSD' } },
       },
     );
 
     const first = result.current;
     // A new-but-shallow-equal props object must not rebuild the batch.
-    rerender({ props: { symbol: 'EURUSD' } });
+    rerender({ props: { product: 'EURUSD' } });
 
     expect(result.current).toBe(first);
   });
@@ -100,7 +100,7 @@ describe('useSelectors', () => {
     const { result } = renderHook(
       () => {
         renders();
-        return useSelectors({ bid: selectBid, ask: selectAsk }, { symbol: 'EURUSD' });
+        return useSelectors({ floor: selectFloor, ceiling: selectCeiling }, { product: 'EURUSD' });
       },
       { wrapper: wrapperWith(store) },
     );
@@ -116,23 +116,23 @@ describe('useSelectors', () => {
 
   test('keeps the result object when a tracked change leaves every value equal', async () => {
     const store = createMockStore(initialState);
-    const bid = vi.fn(selectBid);
-    const ask = vi.fn(selectAsk);
+    const floor = vi.fn(selectFloor);
+    const ceiling = vi.fn(selectCeiling);
 
-    const { result } = renderHook(() => useSelectors({ bid, ask }, { symbol: 'EURUSD' }), {
+    const { result } = renderHook(() => useSelectors({ floor, ceiling }, { product: 'EURUSD' }), {
       wrapper: wrapperWith(store),
     });
 
     const first = result.current;
-    const callsAfterMount = bid.mock.calls.length;
+    const callsAfterMount = floor.mock.calls.length;
 
-    // A new `quotes` object holding the same numbers: the batch re-runs, because
+    // A new `offers` object holding the same numbers: the batch re-runs, because
     // the segment it reads changed identity, but nothing it produced did — so
     // the previous result object is handed back rather than an equal new one.
-    await dispatch(store, { ...initialState, quotes: { EURUSD: { bid: 1, ask: 2 } } });
+    await dispatch(store, { ...initialState, offers: { EURUSD: { floor: 1, ceiling: 2 } } });
 
-    expect(bid.mock.calls.length).toBeGreaterThan(callsAfterMount);
-    expect(ask.mock.calls.length).toBeGreaterThan(callsAfterMount);
+    expect(floor.mock.calls.length).toBeGreaterThan(callsAfterMount);
+    expect(ceiling.mock.calls.length).toBeGreaterThan(callsAfterMount);
     expect(result.current).toBe(first);
   });
 
@@ -140,37 +140,37 @@ describe('useSelectors', () => {
     const store = createMockStore(initialState);
 
     const { result } = renderHook(
-      () => useSelectors({ bid: selectBid, ask: selectAsk }, { symbol: 'EURUSD' }),
+      () => useSelectors({ floor: selectFloor, ceiling: selectCeiling }, { product: 'EURUSD' }),
       { wrapper: wrapperWith(store) },
     );
 
     const first = result.current;
 
-    await dispatch(store, { ...initialState, quotes: { EURUSD: { bid: 3, ask: 2 } } });
+    await dispatch(store, { ...initialState, offers: { EURUSD: { floor: 3, ceiling: 2 } } });
 
     expect(result.current).not.toBe(first);
-    expect(result.current).toEqual({ bid: 3, ask: 2 });
+    expect(result.current).toEqual({ floor: 3, ceiling: 2 });
   });
 
   test('re-runs the batch when props change without a state change', () => {
     const store = createMockStore({
-      quotes: { EURUSD: { bid: 1, ask: 2 }, GBPUSD: { bid: 10, ask: 20 } },
+      offers: { EURUSD: { floor: 1, ceiling: 2 }, GBPUSD: { floor: 10, ceiling: 20 } },
       ui: { theme: 'dark' },
     });
 
     const { result, rerender } = renderHook(
-      ({ props }) => useSelectors({ bid: selectBid, ask: selectAsk }, props),
+      ({ props }) => useSelectors({ floor: selectFloor, ceiling: selectCeiling }, props),
       {
         wrapper: wrapperWith(store),
-        initialProps: { props: { symbol: 'EURUSD' } },
+        initialProps: { props: { product: 'EURUSD' } },
       },
     );
 
-    expect(result.current).toEqual({ bid: 1, ask: 2 });
+    expect(result.current).toEqual({ floor: 1, ceiling: 2 });
 
-    rerender({ props: { symbol: 'GBPUSD' } });
+    rerender({ props: { product: 'GBPUSD' } });
 
-    expect(result.current).toEqual({ bid: 10, ask: 20 });
+    expect(result.current).toEqual({ floor: 10, ceiling: 20 });
   });
 
   test('picks up a replaced selector in the batch', () => {
@@ -179,8 +179,8 @@ describe('useSelectors', () => {
     const { result, rerender } = renderHook(
       ({ factor }) =>
         useSelectors(
-          { bid: (state: State, props: Props) => state.quotes[props.symbol].bid * factor },
-          { symbol: 'EURUSD' },
+          { floor: (state: State, props: Props) => state.offers[props.product].floor * factor },
+          { product: 'EURUSD' },
         ),
       {
         wrapper: wrapperWith(store),
@@ -188,11 +188,11 @@ describe('useSelectors', () => {
       },
     );
 
-    expect(result.current).toEqual({ bid: 1 });
+    expect(result.current).toEqual({ floor: 1 });
 
     rerender({ factor: 10 });
 
-    expect(result.current).toEqual({ bid: 10 });
+    expect(result.current).toEqual({ floor: 10 });
   });
 
   test('unfreezes frozen props before passing them to the selectors', () => {
@@ -203,17 +203,17 @@ describe('useSelectors', () => {
       () =>
         useSelectors(
           {
-            bid: (state: State, props: Props) => {
+            floor: (state: State, props: Props) => {
               receivedProps = props;
-              return state.quotes[props.symbol].bid;
+              return state.offers[props.product].floor;
             },
           },
-          Object.freeze({ symbol: 'EURUSD' }),
+          Object.freeze({ product: 'EURUSD' }),
         ),
       { wrapper: wrapperWith(store) },
     );
 
     expect(Object.isFrozen(receivedProps)).toBe(false);
-    expect(receivedProps?.symbol).toBe('EURUSD');
+    expect(receivedProps?.product).toBe('EURUSD');
   });
 });

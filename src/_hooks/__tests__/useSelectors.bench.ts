@@ -6,33 +6,40 @@ import { useSelector } from '../useSelector';
 import { useSelectors } from '../useSelectors';
 import { createCachedStructuredSelector } from '../../createCachedStructuredSelector';
 
-type Quote = {
-  bid: number;
-  ask: number;
+type Offer = {
+  floor: number;
+  ceiling: number;
   last: number;
   high: number;
   low: number;
-  volume: number;
+  quantity: number;
 };
 
-type State = { quotes: Record<string, Quote> };
-type Props = { symbol: string };
+type State = { offers: Record<string, Offer> };
+type Props = { product: string };
 
 const StoreProvider = Provider as unknown as (props: {
   store: unknown;
   children?: ReactNode;
 }) => ReactNode;
 
-// A quote table: one row per symbol, seven fields read per row.
+// A offer table: one row per product, seven fields read per row.
 const ROWS = 100;
 
-const symbols = Array.from({ length: ROWS }, (_, index) => `SYM${index}`);
+const products = Array.from({ length: ROWS }, (_, index) => `SYM${index}`);
 
 const state: State = {
-  quotes: Object.fromEntries(
-    symbols.map((symbol, index) => [
-      symbol,
-      { bid: index, ask: index + 1, last: index, high: index + 2, low: index - 2, volume: index },
+  offers: Object.fromEntries(
+    products.map((product, index) => [
+      product,
+      {
+        floor: index,
+        ceiling: index + 1,
+        last: index,
+        high: index + 2,
+        low: index - 2,
+        quantity: index,
+      },
     ]),
   ),
 };
@@ -44,53 +51,53 @@ const store = {
   replaceReducer: () => undefined,
 } as unknown as never;
 
-const selectSymbol = (_state: State, props: Props) => props.symbol;
-const selectBid = (state: State, props: Props) => state.quotes[props.symbol].bid;
-const selectAsk = (state: State, props: Props) => state.quotes[props.symbol].ask;
-const selectLast = (state: State, props: Props) => state.quotes[props.symbol].last;
-const selectHigh = (state: State, props: Props) => state.quotes[props.symbol].high;
-const selectLow = (state: State, props: Props) => state.quotes[props.symbol].low;
-const selectVolume = (state: State, props: Props) => state.quotes[props.symbol].volume;
+const selectProduct = (_state: State, props: Props) => props.product;
+const selectFloor = (state: State, props: Props) => state.offers[props.product].floor;
+const selectCeiling = (state: State, props: Props) => state.offers[props.product].ceiling;
+const selectLast = (state: State, props: Props) => state.offers[props.product].last;
+const selectHigh = (state: State, props: Props) => state.offers[props.product].high;
+const selectLow = (state: State, props: Props) => state.offers[props.product].low;
+const selectQuantity = (state: State, props: Props) => state.offers[props.product].quantity;
 
 const fields = {
-  symbol: selectSymbol,
-  bid: selectBid,
-  ask: selectAsk,
+  product: selectProduct,
+  floor: selectFloor,
+  ceiling: selectCeiling,
   last: selectLast,
   high: selectHigh,
   low: selectLow,
-  volume: selectVolume,
+  quantity: selectQuantity,
 };
 
 // The alternative that already exists: one module-level cached structured
 // selector, read through a single `useSelector`. One subscription per row too,
-// but the memoization is shared by every row and keyed by symbol.
-const selectQuoteView = createCachedStructuredSelector(fields)(
-  (_state: State, props: Props) => props.symbol,
+// but the memoization is shared by every row and keyed by product.
+const selectOfferView = createCachedStructuredSelector(fields)(
+  (_state: State, props: Props) => props.product,
 );
 
-const HooksRow = ({ symbol }: Props) => {
-  const props = { symbol };
+const HooksRow = ({ product }: Props) => {
+  const props = { product };
 
-  useSelector(selectSymbol, props);
-  useSelector(selectBid, props);
-  useSelector(selectAsk, props);
+  useSelector(selectProduct, props);
+  useSelector(selectFloor, props);
+  useSelector(selectCeiling, props);
   useSelector(selectLast, props);
   useSelector(selectHigh, props);
   useSelector(selectLow, props);
-  useSelector(selectVolume, props);
+  useSelector(selectQuantity, props);
 
   return null;
 };
 
-const BatchRow = ({ symbol }: Props) => {
-  useSelectors(fields, { symbol });
+const BatchRow = ({ product }: Props) => {
+  useSelectors(fields, { product });
 
   return null;
 };
 
-const StructuredRow = ({ symbol }: Props) => {
-  useSelector(selectQuoteView, { symbol });
+const StructuredRow = ({ product }: Props) => {
+  useSelector(selectOfferView, { product });
 
   return null;
 };
@@ -100,7 +107,7 @@ const createTree = (Row: (props: Props) => ReactNode) => {
     const children: ReactNode[] = [];
 
     for (let index = 0; index < ROWS; index++) {
-      children.push(createElement(Row, { key: index, symbol: symbols[index] }));
+      children.push(createElement(Row, { key: index, product: products[index] }));
     }
 
     return createElement(

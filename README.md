@@ -275,10 +275,10 @@ selectors and reads them all through one store subscription.
 ```typescript
 import { useSelectors } from 'reselect-kit';
 
-const QuoteRow = ({ symbol }) => {
-  const { bid, ask, volume } = useSelectors({ bid: getBid, ask: getAsk, volume: getVolume }, { symbol });
+const OfferRow = ({ product }) => {
+  const { low, high, quantity } = useSelectors({ low: getLow, high: getHigh, quantity: getQuantity }, { product });
 
-  return <Row bid={bid} ask={ask} volume={volume} />;
+  return <Row low={low} high={high} quantity={quantity} />;
 };
 ```
 
@@ -539,7 +539,7 @@ Reads one selector from the store. Props are compared shallowly, so an inline
 object literal does not invalidate the selector on every render.
 
 ```typescript
-const price = useSelector(getPrice, { symbol });
+const price = useSelector(getPrice, { product });
 ```
 
 #### useSelectors
@@ -548,9 +548,9 @@ Reads a batch of selectors through a **single** store subscription and returns
 their results as one object.
 
 ```typescript
-const { symbol, bid, ask } = useSelectors(
-  { symbol: getSymbol, bid: getBid, ask: getAsk },
-  { symbol },
+const { product, low, high } = useSelectors(
+  { product: getProduct, low: getLow, high: getHigh },
+  { product },
 );
 ```
 

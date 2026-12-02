@@ -11,7 +11,13 @@ export default defineConfig({
       include: ['src/**/*.ts'],
       // Benchmarks are not run by `vitest run`, so counting them only dilutes
       // the number the report exists to give.
-      exclude: ['src/**/*.test.ts', 'src/**/*.bench.ts', 'src/__data__/**', 'src/index.ts'],
+      exclude: [
+        'src/**/*.test.ts',
+        'src/**/*.bench.ts',
+        'src/__data__/**',
+        'src/__compat__/**',
+        'src/index.ts',
+      ],
     },
   },
 });
