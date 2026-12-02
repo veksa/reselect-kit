@@ -1,9 +1,9 @@
-import {
+import type {
   GetParamsFromSelectors,
   GetStateFromSelectors,
   Selector,
   SelectorArray,
-} from '@veksa/reselect';
+} from './core/types';
 import { OutputCachedSelector } from '@veksa/re-reselect';
 
 /**

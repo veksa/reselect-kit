@@ -1,5 +1,5 @@
 import { expectTypeOf } from 'expect-type';
-import { Selector } from '@veksa/reselect';
+import type { Selector } from '../src/index';
 import { createChainSelector } from '../src/index';
 import { Message, MessageProps, Person, PersonProps, State } from './models';
 

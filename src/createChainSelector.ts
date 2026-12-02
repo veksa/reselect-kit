@@ -1,4 +1,5 @@
-import { createSelector, createSelectorCreator, Selector } from '@veksa/reselect';
+import { createSelector, createSelectorCreator } from '@veksa/reselect';
+import type { Selector } from './core/types';
 import { createCachedSelector, ICacheObject, KeySelector } from '@veksa/re-reselect';
 import { KeySelectorComposer } from './keys/createKeySelectorComposer';
 import { isCachedSelector } from './_helpers/isCachedSelector';

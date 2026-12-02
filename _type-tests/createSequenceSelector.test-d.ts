@@ -1,6 +1,6 @@
 import { expectTypeOf } from 'expect-type';
 import { createSelector } from '@veksa/reselect';
-import { Selector } from '@veksa/reselect';
+import type { Selector } from '../src/index';
 import { createSequenceSelector } from '../src/index';
 import { Person, PersonProps, State } from './models';
 

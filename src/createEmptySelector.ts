@@ -1,4 +1,4 @@
-import { Selector } from '@veksa/reselect';
+import type { Selector } from './core/types';
 import { CachedSelector } from './types';
 import { isCachedSelector } from './_helpers/isCachedSelector';
 import { defaultKeySelector } from './keys/defaultKeySelector';

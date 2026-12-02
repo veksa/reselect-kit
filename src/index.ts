@@ -26,3 +26,14 @@ export { TreeCache } from './cache/TreeCache';
 
 export { useSelector } from './_hooks/useSelector';
 export { useSelectors } from './_hooks/useSelectors';
+
+/* Types */
+export type {
+  GetParamsFromSelectors,
+  GetStateFromSelectors,
+  Selector,
+  SelectorArray,
+  SelectorResultArray,
+  SelectorResultsMap,
+  SelectorsObject,
+} from './core/types';

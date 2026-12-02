@@ -1,4 +1,4 @@
-import { Selector } from '@veksa/reselect';
+import type { Selector } from './core/types';
 import { innerCreatePathSelector, RequiredPathSelectorType } from './createPathSelector';
 import { Path } from './types';
 
