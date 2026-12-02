@@ -55,20 +55,6 @@ export const createAdaptedSelector = <S, P1 extends object, P2, R>(
   if (isCachedSelector(baseSelector)) {
     const cachedAdaptedSelector = adaptedSelector as unknown as CachedSelector;
 
-    if (baseSelector.getMatchingSelector) {
-      cachedAdaptedSelector.getMatchingSelector = innerCreateAdaptedSelector(
-        baseSelector.getMatchingSelector,
-        mapping,
-      );
-    }
-
-    if (baseSelector.removeMatchingSelector) {
-      cachedAdaptedSelector.removeMatchingSelector = innerCreateAdaptedSelector(
-        baseSelector.removeMatchingSelector,
-        mapping,
-      );
-    }
-
     cachedAdaptedSelector.keySelector = innerCreateAdaptedSelector(
       baseSelector.keySelector,
       mapping,

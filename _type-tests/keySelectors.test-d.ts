@@ -1,5 +1,5 @@
 import { expectTypeOf } from 'expect-type';
-import { KeySelector } from '@veksa/re-reselect';
+import type { KeySelector } from '../src/index';
 import {
   defaultKeySelector,
   stringComposeKeySelectors,

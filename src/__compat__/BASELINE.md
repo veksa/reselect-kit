@@ -3,7 +3,9 @@
 Recorded with the core reselect-kit used before it got its own:
 `@veksa/reselect` 5.2.2 + `@veksa/re-reselect` 5.1.5 (size-1 `lruMemoize` for
 arguments and results, decimal result equality, `IntervalMapCache`), hooks on
-`@veksa/react-redux` 9.3.2. `core.ts` is the only file that names that core.
+`@veksa/react-redux` 9.3.2. Its own core — `createSelector` with a key tree,
+`createCachedSelector` on top, hooks on `react-redux` — reproduces it exactly.
+`core.ts` is the only file that names the core.
 
 ## Behaviour — `patterns.test.ts`
 
@@ -26,11 +28,11 @@ every update — while the range on top of it recomputes 2,199 times.
 yarn bench:core
 ```
 
-| Scenario (1000 products)                             |     mean |    hz |
-| ---------------------------------------------------- | -------: | ----: |
-| 1000 keyed reads, same state (all cache hits)        | 0.454 ms | 2,202 |
-| update + 1000 keyed reads                            | 0.484 ms | 2,068 |
-| update + 1000 chain reads (line → bound keyed range) | 1.318 ms |   759 |
+| Scenario (1000 products)                             | reselect + re-reselect | own core |
+| ---------------------------------------------------- | ---------------------: | -------: |
+| 1000 keyed reads, same state (all cache hits)        |               0.454 ms | 0.090 ms |
+| update + 1000 keyed reads                            |               0.484 ms | 0.154 ms |
+| update + 1000 chain reads (line → bound keyed range) |               1.318 ms | 0.451 ms |
 
 ## Memory — `memory.measure.ts`
 
@@ -38,15 +40,15 @@ yarn bench:core
 yarn measure:memory
 ```
 
-| Graph (1000 keys)            |  retained | per key |
-| ---------------------------- | --------: | ------: |
-| keyed range on a keyed offer | 5,106 KiB | 5,228 B |
-| chain → bound keyed range    | 5,370 KiB | 5,499 B |
+| Graph (1000 keys), retained per key | reselect + re-reselect | own core |
+| ----------------------------------- | ---------------------: | -------: |
+| keyed range on a keyed offer        |                5,228 B |    831 B |
+| chain → bound keyed range           |                5,499 B |  1,760 B |
 
-About 2.6 KB per keyed reselect instance: re-reselect builds a whole
-`createSelector` (two memoizers and their caches) for every key.
+re-reselect builds a whole `createSelector` (two memoizers and their caches)
+for every key, about 2.6 KB each; the own core keeps one small entry per key.
 
 ## Environment
 
-Cost numbers are the median of three runs at load average below 5. Compare only
+Mean times are the median of three runs at load average below 5. Compare only
 runs taken on the same machine under similar load.

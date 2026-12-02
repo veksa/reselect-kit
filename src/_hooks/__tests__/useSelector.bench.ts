@@ -1,7 +1,7 @@
 import { createElement, Fragment, ReactNode, useCallback, useMemo } from 'react';
 import { bench, describe } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
-import { Provider, shallowEqual, useSelector as useReduxSelector } from '@veksa/react-redux';
+import { Provider, shallowEqual, useSelector as useReduxSelector } from 'react-redux';
 import { useSelector } from '../useSelector';
 import { useMemoWith } from '../useMemoWith';
 

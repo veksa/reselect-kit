@@ -1,4 +1,4 @@
-import { createCachedSelector } from '@veksa/re-reselect';
+import { createCachedSelector } from '../core/createCachedSelector';
 import { commonState, Person, State } from '../__data__/state';
 import { createBoundSelector } from '../createBoundSelector';
 import { createStructuredSelector } from '../createStructuredSelector';
@@ -133,13 +133,13 @@ describe('createBoundSelector', () => {
     );
   });
 
-  describe('integration with re-reselect', () => {
+  describe('integration with cached selectors', () => {
     const fullNameCachedSelector = createCachedSelector(
       [personSelector],
       ({ firstName = '', secondName = '' }) => `${firstName} ${secondName}`,
     )((_state, props) => props.personId);
 
-    test('should decorate getMatchingSelector and removeMatchingSelector of dependency', () => {
+    test('should bind the key selector of dependency', () => {
       const marrySelector = createBoundSelector(fullNameCachedSelector, {
         personId: 1,
       });
@@ -147,17 +147,6 @@ describe('createBoundSelector', () => {
       if (!isCachedSelector(marrySelector)) {
         throw new Error('marrySelector should be cached');
       }
-
-      let selectorInstance = marrySelector.getMatchingSelector?.(commonState, expect.anything());
-      expect(selectorInstance).toBeUndefined();
-
-      marrySelector(commonState);
-      selectorInstance = marrySelector.getMatchingSelector?.(commonState, expect.anything());
-      expect(selectorInstance).toBeInstanceOf(Function);
-
-      marrySelector.removeMatchingSelector?.(commonState, expect.anything());
-      selectorInstance = marrySelector.getMatchingSelector?.(commonState, expect.anything());
-      expect(selectorInstance).toBeUndefined();
 
       const key = marrySelector.keySelector(commonState, expect.anything()) as unknown;
       expect(key).toBe(1);

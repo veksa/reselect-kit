@@ -1,4 +1,4 @@
-import { createCachedSelector } from '@veksa/re-reselect';
+import { createCachedSelector } from '../core/createCachedSelector';
 import { createPathSelector } from '../createPathSelector';
 import { commonState, Document, State } from '../__data__/state';
 import { isCachedSelector } from '../_helpers/isCachedSelector';
@@ -119,7 +119,7 @@ describe('createPathSelector', () => {
     );
   });
 
-  describe('integration with re-reselect', () => {
+  describe('integration with cached selectors', () => {
     test('should expose keySelector if base selector is cached', () => {
       const personSelector = createCachedSelector(
         [

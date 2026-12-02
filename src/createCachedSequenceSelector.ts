@@ -1,6 +1,6 @@
-import { createSelector } from '@veksa/reselect';
+import type { createSelector } from './core/createSelector';
 import type { Selector, SelectorResultArray } from './core/types';
-import { createCachedSelector, PolymorphicCachedOptions } from '@veksa/re-reselect';
+import { createCachedSelector, type PolymorphicCachedOptions } from './core/createCachedSelector';
 import { createSequenceSelector } from './createSequenceSelector';
 import { AnySelector, MergedParams, MergedState, WithKeyParams } from './types';
 

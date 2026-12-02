@@ -1,4 +1,4 @@
-import { createSelector } from '@veksa/reselect';
+import { createSelector } from './core/createSelector';
 import type { Selector, SelectorResultArray } from './core/types';
 import { AnySelector, MergedParams, MergedState } from './types';
 

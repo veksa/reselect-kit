@@ -1,4 +1,4 @@
-import { createCachedSelector } from '@veksa/re-reselect';
+import { createCachedSelector } from '../../core/createCachedSelector';
 import { createPropSelector } from '../../createPropSelector';
 import { createKeySelectorCreator } from '../createKeySelectorCreator';
 import { createPathSelector } from '../../createPathSelector';
@@ -22,13 +22,13 @@ describe('createKeySelectorCreator', () => {
   }>().thirdProp.value();
 
   const firstSelector = createCachedSelector(
-    firstKeySelector,
+    [firstKeySelector],
     () => undefined,
   )({
     keySelector: firstKeySelector,
   });
 
-  const secondSelector = createCachedSelector(secondKeySelector, () => ({
+  const secondSelector = createCachedSelector([secondKeySelector], () => ({
     someValue: 'someValue',
   }))({
     keySelector: secondKeySelector,
@@ -181,13 +181,13 @@ describe('createKeySelectorCreator', () => {
       keySelector: stringComposeKeySelectors(inputKeySelector, inputKeySelector),
       inputSelectors: [
         createCachedSelector(
-          inputKeySelector,
+          [inputKeySelector],
           () => undefined,
         )({
           keySelector: stringComposeKeySelectors(inputKeySelector, inputKeySelector),
         }),
         createCachedSelector(
-          inputKeySelector,
+          [inputKeySelector],
           () => undefined,
         )({
           keySelector: stringComposeKeySelectors(inputKeySelector, inputKeySelector),
@@ -214,7 +214,7 @@ describe('createKeySelectorCreator', () => {
         ),
         inputSelectors: [
           createCachedSelector(
-            createPropSelector<{ prop: string }>().prop(),
+            [createPropSelector<{ prop: string }>().prop()],
             () => undefined,
           )({
             keySelector: stringComposeKeySelectors(
@@ -223,7 +223,7 @@ describe('createKeySelectorCreator', () => {
             ),
           }),
           createCachedSelector(
-            createPropSelector<{ prop: string }>().prop(),
+            [createPropSelector<{ prop: string }>().prop()],
             () => undefined,
           )({
             keySelector: stringComposeKeySelectors(

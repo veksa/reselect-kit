@@ -154,20 +154,6 @@ export const createBoundSelector = <S, P2 extends object, P1 extends Partial<P2>
   if (isCachedSelector(baseSelector)) {
     const cachedBoundSelector = boundSelector as unknown as CachedSelector;
 
-    if (baseSelector.getMatchingSelector) {
-      cachedBoundSelector.getMatchingSelector = bindingStrategy(
-        baseSelector.getMatchingSelector,
-        binding,
-      );
-    }
-
-    if (baseSelector.removeMatchingSelector) {
-      cachedBoundSelector.removeMatchingSelector = bindingStrategy(
-        baseSelector.removeMatchingSelector,
-        binding,
-      );
-    }
-
     const baseKeySelector = baseSelector.keySelector;
 
     if (isObject(binding)) {

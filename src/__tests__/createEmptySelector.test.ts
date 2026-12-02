@@ -1,4 +1,4 @@
-import { createCachedSelector } from '@veksa/re-reselect';
+import { createCachedSelector } from '../core/createCachedSelector';
 import { createChainSelector } from '../createChainSelector';
 import { createBoundSelector } from '../createBoundSelector';
 import { createEmptySelector } from '../createEmptySelector';
@@ -68,7 +68,7 @@ describe('createEmptySelector', () => {
     expect(result).toBeUndefined();
   });
 
-  describe('integration with re-reselect', () => {
+  describe('integration with cached selectors', () => {
     const parentCachedSelector = createCachedSelector(
       [
         (state: State) => state.firstGeneration,

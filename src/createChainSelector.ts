@@ -1,6 +1,10 @@
-import { createSelector, createSelectorCreator } from '@veksa/reselect';
+import {
+  createSelector,
+  type CreateSelectorOptions as CoreOptions,
+  type KeySelector,
+} from './core/createSelector';
 import type { Selector } from './core/types';
-import { createCachedSelector, ICacheObject, KeySelector } from '@veksa/re-reselect';
+import { createCachedSelector } from './core/createCachedSelector';
 import { KeySelectorComposer } from './keys/createKeySelectorComposer';
 import { isCachedSelector } from './_helpers/isCachedSelector';
 import { defaultKeySelector } from './keys/defaultKeySelector';
@@ -27,15 +31,11 @@ export type SelectorChainHierarchy<
   H extends SelectorChainHierarchy<any, any>,
 > = C & { parentChain?: H };
 
-export type CreateSelectorOptions<SelectorCreator extends typeof createSelectorCreator> = {
-  selectorCreator: ReturnType<SelectorCreator>;
-  cacheObject: ICacheObject;
-};
+/** Options for the selectors of each chain level; a level's key selector is its own. */
+export type CreateSelectorOptions = Omit<CoreOptions, 'keySelector'>;
 
-export type ChainSelectorOptions<
-  SelectorCreator extends typeof createSelectorCreator = typeof createSelectorCreator,
-> = {
-  createSelectorOptions?: () => CreateSelectorOptions<SelectorCreator>;
+export type ChainSelectorOptions = {
+  createSelectorOptions?: () => CreateSelectorOptions;
   keySelectorComposer?: KeySelectorComposer;
 };
 
@@ -100,20 +100,11 @@ export function createChainSelector(
      */
     const isKeyless = keySelector === defaultKeySelector;
 
-    const selectorOptions = createSelectorOptions() as Partial<CreateSelectorOptions<any>>;
+    const selectorOptions = createSelectorOptions();
 
     const higherOrderSelector = isKeyless
-      ? ((selectorOptions.selectorCreator ?? createSelector) as typeof createSelector)(
-          [selector],
-          fn,
-        )
-      : createCachedSelector(
-          [selector],
-          fn,
-        )({
-          ...selectorOptions,
-          keySelector,
-        });
+      ? createSelector([selector], fn, selectorOptions)
+      : createCachedSelector([selector], fn)({ ...selectorOptions, keySelector });
 
     withDebugName(higherOrderSelector, () => {
       const baseName = getSelectorName(selector);
@@ -123,7 +114,6 @@ export function createChainSelector(
 
     type CombineSelector = Selector<any, any, [any]> & {
       dependencies: any;
-      cache?: ICacheObject;
       keySelector?: KeySelector<any>;
     };
 
@@ -159,10 +149,6 @@ export function createChainSelector(
     };
 
     combinedSelector.dependencies = [higherOrderSelector];
-
-    if (!isKeyless) {
-      combinedSelector.cache = (higherOrderSelector as unknown as { cache: ICacheObject }).cache;
-    }
 
     /**
      * Assigned through a local and written to the selector once. Assigning the

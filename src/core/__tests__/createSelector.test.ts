@@ -1,0 +1,179 @@
+import { createSelector } from '../createSelector';
+import { createCachedSelector } from '../createCachedSelector';
+import { runSweeps, SWEEP_INTERVAL } from '../sweeper';
+
+interface State {
+  items: Record<number, { value: number }>;
+  other: number;
+}
+
+const makeState = (): State => ({ items: { 1: { value: 10 }, 2: { value: 20 } }, other: 0 });
+const items = (state: State) => state.items;
+const itemId = (_: State, props: { id: number }) => props.id;
+
+describe('createSelector', () => {
+  test('memoizes on the state, then on the input results', () => {
+    const total = createSelector([items], (all) =>
+      Object.values(all).reduce((sum, item) => sum + item.value, 0),
+    );
+    const state = makeState();
+
+    expect(total(state)).toBe(30);
+    expect(total(state)).toBe(30);
+    expect(total({ ...state, other: 1 })).toBe(30);
+    expect(total.recomputations()).toBe(1);
+
+    expect(total({ ...state, items: { 1: { value: 1 } } })).toBe(1);
+    expect(total.recomputations()).toBe(2);
+  });
+
+  test('runs a combiner without inputs once', () => {
+    let calls = 0;
+    const constant = createSelector([], () => ++calls);
+
+    expect(constant({})).toBe(1);
+    expect(constant({ a: 1 })).toBe(1);
+    expect(constant.recomputations()).toBe(1);
+  });
+
+  test('keeps an entry per argument without a key selector', () => {
+    const value = createSelector([items, itemId], (all, id) => ({ value: all[id].value }));
+    const state = makeState();
+
+    const one = value(state, { id: 1 });
+    const two = value(state, { id: 2 });
+
+    expect(one).toEqual({ value: 10 });
+    expect(two).toEqual({ value: 20 });
+    // Inline props reach the same entry, so the reference is kept.
+    expect(value(state, { id: 1 })).toBe(one);
+    expect(value({ ...state, other: 1 }, { id: 2 })).toBe(two);
+    expect(value.recomputations()).toBe(2);
+  });
+
+  test('tells apart argument shapes that flatten to the same parts', () => {
+    const args = createSelector(
+      [(_: unknown, ...rest: unknown[]) => rest.length],
+      (count) => count,
+    );
+
+    expect(args({}, { a: 1 }, 'b', 2)).toBe(3);
+    expect(args({}, { a: 1, b: 2 })).toBe(1);
+  });
+
+  test('keys object arguments by reference', () => {
+    const byObject = createSelector([(_: unknown, item: { value: number }) => item], (item) => ({
+      ...item,
+    }));
+    const item = { value: 1 };
+    const state = {};
+
+    expect(byObject(state, item)).toBe(byObject(state, item));
+  });
+
+  test('keeps the previous result when resultEqualityCheck finds them equal', () => {
+    const sum = createSelector([items], (all) => ({ count: Object.keys(all).length }), {
+      resultEqualityCheck: (a, b) => a.count === b.count,
+    });
+    const state = makeState();
+    const first = sum(state);
+
+    expect(sum({ ...state, items: { ...state.items } })).toBe(first);
+    expect(sum({ ...state, items: { 1: state.items[1] } })).not.toBe(first);
+    expect(sum.recomputations()).toBe(3);
+  });
+
+  test('shares an entry between calls with the same key', () => {
+    const value = createSelector([items, itemId], (all, id) => all[id].value, {
+      keySelector: () => 'one',
+    });
+    const state = makeState();
+
+    expect(value(state, { id: 1 })).toBe(10);
+    expect(value(state, { id: 2 })).toBe(20);
+    expect(value(state, { id: 2 })).toBe(20);
+    expect(value.recomputations()).toBe(2);
+  });
+
+  test('exposes the combiner, the inputs and the key selector', () => {
+    const combiner = (all: State['items']) => all;
+    const keySelector = (_: State, props: { id: number }) => props.id;
+    const plain = createSelector([items], combiner);
+    const keyed = createSelector([items], combiner, { keySelector });
+
+    expect(plain.resultFunc).toBe(combiner);
+    expect(plain.dependencies).toEqual([items]);
+    expect(plain.keySelector).toBeUndefined();
+    expect(keyed.keySelector).toBe(keySelector);
+  });
+
+  test('drops entries unread for longer than cacheLifetime', () => {
+    const value = createSelector([items, itemId], (all, id) => ({ value: all[id].value }), {
+      cacheLifetime: SWEEP_INTERVAL,
+    });
+    const state = makeState();
+    const one = value(state, { id: 1 });
+
+    runSweeps();
+    expect(value(state, { id: 1 })).toBe(one);
+
+    runSweeps();
+    runSweeps();
+    expect(value(state, { id: 1 })).not.toBe(one);
+    expect(value.recomputations()).toBe(2);
+
+    // Kept alive by reads in between sweeps.
+    const again = value(state, { id: 1 });
+    for (let i = 0; i < 5; i++) {
+      runSweeps();
+      value(state, { id: 1 });
+    }
+    expect(value(state, { id: 1 })).toBe(again);
+  });
+
+  test('drops keyed entries unread for longer than cacheLifetime', () => {
+    const value = createSelector([items, itemId], (all, id) => ({ value: all[id].value }), {
+      keySelector: itemId,
+      cacheLifetime: SWEEP_INTERVAL,
+    });
+    const state = makeState();
+    const one = value(state, { id: 1 });
+
+    runSweeps();
+    runSweeps();
+    expect(value(state, { id: 1 })).not.toBe(one);
+  });
+});
+
+describe('createCachedSelector', () => {
+  test('takes the key selector as a function or in options', () => {
+    const state = makeState();
+    const byFunction = createCachedSelector([items, itemId], (all, id) => all[id].value)(itemId);
+    const byOptions = createCachedSelector(
+      [items, itemId],
+      (all, id) => all[id].value,
+    )({ keySelector: itemId });
+
+    expect(byFunction(state, { id: 2 })).toBe(20);
+    expect(byOptions(state, { id: 1 })).toBe(10);
+    expect(byFunction.keySelector).toBe(itemId);
+  });
+
+  test('builds the key selector with keySelectorCreator', () => {
+    const value = createCachedSelector(
+      [items, itemId],
+      (all, id) => all[id].value,
+    )({
+      keySelectorCreator: ({ inputSelectors }) => {
+        expect(inputSelectors).toEqual([items, itemId]);
+        return itemId;
+      },
+    });
+
+    expect(value(makeState(), { id: 1 })).toBe(10);
+  });
+
+  test('requires a key selector', () => {
+    expect(() => createCachedSelector([items], (all) => all)({})).toThrow(TypeError);
+  });
+});

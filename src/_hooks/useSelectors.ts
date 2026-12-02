@@ -1,4 +1,4 @@
-import { shallowEqual, useSelector as useReduxSelector } from '@veksa/react-redux';
+import { shallowEqual, useSelector as useReduxSelector } from 'react-redux';
 import type { SelectorResultsMap, SelectorsObject } from '../core/types';
 import { useRef } from 'react';
 import { unfreezeProps } from '../_helpers/unfreezeProps';

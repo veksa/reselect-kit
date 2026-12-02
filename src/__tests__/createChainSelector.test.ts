@@ -1,5 +1,5 @@
-import { createSelector, createSelectorCreator, setGlobalDevModeChecks } from '@veksa/reselect';
-import { createCachedSelector } from '@veksa/re-reselect';
+import { createSelector } from '../core/createSelector';
+import { createCachedSelector } from '../core/createCachedSelector';
 import { createChainSelector, CreateSelectorOptions } from '../createChainSelector';
 import { createBoundSelector } from '../createBoundSelector';
 import { commonState, MessageStateSegment, PersonStateSegment, State } from '../__data__/state';
@@ -53,18 +53,6 @@ describe('createChainSelector', () => {
       return `${firstName} ${secondName}`;
     },
   )((_state, props) => props.id);
-
-  afterEach(() => {
-    fullNameCachedSelector.clearCache();
-    fullNameCachedSelector.resetRecomputations();
-  });
-
-  beforeAll(() => {
-    setGlobalDevModeChecks({
-      inputStabilityCheck: 'never',
-      identityFunctionCheck: 'never',
-    });
-  });
 
   test('should implement simple selector chain', () => {
     const personByMessageIdSelector = createChainSelector(messageSelector)
@@ -245,14 +233,14 @@ describe('createChainSelector', () => {
     }>().secondProp();
 
     const firstSelector = createCachedSelector(
-      firstKeySelector,
+      [firstKeySelector],
       (firstProp) => firstProp,
     )({
       keySelector: firstKeySelector,
     });
 
     const secondSelector = createCachedSelector(
-      secondKeySelector,
+      [secondKeySelector],
       (secondProp) => secondProp,
     )({
       keySelector: secondKeySelector,
@@ -336,40 +324,27 @@ describe('createChainSelector', () => {
     );
   });
 
-  test('should build a keyless level with the configured selector creator', () => {
-    const selectorCreator = vi.fn(createSelector);
-
-    const createSelectorOptions = () =>
-      ({ selectorCreator }) as unknown as CreateSelectorOptions<typeof createSelectorCreator>;
+  test('should build every level with the configured options', () => {
+    const resultEqualityCheck = vi.fn((a: unknown, b: unknown) => a === b);
+    const createSelectorOptions = vi.fn((): CreateSelectorOptions => ({ resultEqualityCheck }));
 
     const personIdSelector = createChainSelector(messageSelector)
       .map((message) => message.personId, { createSelectorOptions })
       .build();
 
     expect(personIdSelector(commonState, { id: 100 })).toBe(1);
-    expect(selectorCreator).toHaveBeenCalled();
-  });
+    expect(createSelectorOptions).toHaveBeenCalledTimes(1);
 
-  test('should build a keyed level with the configured cache object', () => {
-    const cacheObject = {
-      set: vi.fn(),
-      get: vi.fn(),
-      remove: vi.fn(),
-      clear: vi.fn(),
+    const nextState = {
+      ...commonState,
+      messages: {
+        data: { ...commonState.messages.data, 100: { ...commonState.messages.data[100] } },
+      },
     };
 
-    const createSelectorOptions = () =>
-      ({ cacheObject }) as unknown as CreateSelectorOptions<typeof createSelectorCreator>;
-
-    const firstNameSelector = createChainSelector(personSelector)
-      .map((person) => person?.firstName, { createSelectorOptions })
-      .build();
-
-    firstNameSelector(commonState, { id: 1 });
-
-    // The base is keyed, so the level keeps its cache — and it is the configured
-    // one that receives the entry.
-    expect(cacheObject.set).toHaveBeenCalled();
+    expect(personIdSelector(nextState, { id: 100 })).toBe(1);
+    // The level recomputed on the new message and compared the result it got.
+    expect(resultEqualityCheck).toHaveBeenCalled();
   });
 
   test('should keep the hit rate of a chain level over an uncached selector', () => {

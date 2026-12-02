@@ -1,7 +1,7 @@
 import { createElement, Fragment, ReactNode } from 'react';
 import { bench, describe } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
-import { Provider } from '@veksa/react-redux';
+import { Provider } from 'react-redux';
 import { useSelector } from '../useSelector';
 import { useSelectors } from '../useSelectors';
 import { createCachedStructuredSelector } from '../../createCachedStructuredSelector';

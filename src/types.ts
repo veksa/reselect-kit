@@ -4,7 +4,7 @@ import type {
   Selector,
   SelectorArray,
 } from './core/types';
-import { OutputCachedSelector } from '@veksa/re-reselect';
+import type { KeySelector, OutputSelector } from './core/createSelector';
 
 /**
  * The loosest shape a selector can take: a function of `state` plus any number
@@ -29,10 +29,10 @@ export type NamedSelector<S, R, Params extends readonly any[] = [], D = unknown[
   dependencies?: D;
 };
 
-export type ReReselectSelector = OutputCachedSelector<SelectorArray, unknown>;
-
-export type CachedSelector = Pick<ReReselectSelector, 'cache' | 'keySelector'> &
-  Partial<ReReselectSelector>;
+/** A selector with a key selector: one keeping a cache entry per key. */
+export type CachedSelector = Partial<OutputSelector<SelectorArray, unknown>> & {
+  keySelector: KeySelector<any>;
+};
 
 export type Path = string[];
 

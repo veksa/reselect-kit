@@ -1,4 +1,4 @@
-import { KeySelector } from '@veksa/re-reselect';
+import type { KeySelector } from '../core/createSelector';
 import { MergedParams, MergedState } from '../types';
 
 export const composedKeySelectorSymbol = Symbol.for('ComposedKeySelector');

@@ -1,12 +1,12 @@
 import { createElement, ReactNode } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
-import { Provider, useSelector as useReduxSelector } from '@veksa/react-redux';
+import { Provider, useSelector as useReduxSelector } from 'react-redux';
 import { useSelector } from '../useSelector';
 
 // Spied on, to see the selector react-redux is handed.
-vi.mock('@veksa/react-redux', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@veksa/react-redux')>();
+vi.mock('react-redux', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-redux')>();
   return { ...actual, useSelector: vi.fn(actual.useSelector) };
 });
 

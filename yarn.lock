@@ -975,6 +975,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@types/use-sync-external-store@npm:^0.0.6":
+  version: 0.0.6
+  resolution: "@types/use-sync-external-store@npm:0.0.6"
+  checksum: 10/a95ce330668501ad9b1c5b7f2b14872ad201e552a0e567787b8f1588b22c7040c7c3d80f142cbb9f92d13c4ea41c46af57a20f2af4edf27f224d352abcfe4049
+  languageName: node
+  linkType: hard
+
 "@typescript/typescript-aix-ppc64@npm:7.0.2":
   version: 7.0.2
   resolution: "@typescript/typescript-aix-ppc64@npm:7.0.2"
@@ -1112,38 +1119,6 @@ __metadata:
   version: 7.0.2
   resolution: "@typescript/typescript-win32-x64@npm:7.0.2"
   conditions: os=win32 & cpu=x64
-  languageName: node
-  linkType: hard
-
-"@veksa/re-reselect@npm:^5.1.5":
-  version: 5.1.5
-  resolution: "@veksa/re-reselect@npm:5.1.5"
-  peerDependencies:
-    "@veksa/reselect": ^5.2.2
-  checksum: 10/e7b6a6db3f96e517c871a65321ee3661599ff1e6d29d887a565b252c5adea9ca15aa25cc2abf4b32318cc2d4fc3144e9b4f28a1750da0603ce8e49e99ee75999
-  languageName: node
-  linkType: hard
-
-"@veksa/react-redux@npm:^9.3.2":
-  version: 9.3.2
-  resolution: "@veksa/react-redux@npm:9.3.2"
-  peerDependencies:
-    "@types/react": ^18.2.25 || ^19
-    react: ^18.0 || ^19
-    redux: ^5.0.0
-  peerDependenciesMeta:
-    "@types/react":
-      optional: true
-    redux:
-      optional: true
-  checksum: 10/70ef29bce247706a0d65f7f830652903648da755e34288c81834d87a806dcec9029469e23adae4d30df1e16eba1b5b4d0a4bfa24dd123d902b64e52980414100
-  languageName: node
-  linkType: hard
-
-"@veksa/reselect@npm:^5.2.2":
-  version: 5.2.2
-  resolution: "@veksa/reselect@npm:5.2.2"
-  checksum: 10/05203a9fc9c76de3a6d3391d0bdcb6377632d0468f3456ded01010f2561965be18865708f49b3558c5b1e252871041fc783ccc19cdcc9b52a3280858b580870b
   languageName: node
   linkType: hard
 
@@ -3146,6 +3121,25 @@ __metadata:
   languageName: node
   linkType: hard
 
+"react-redux@npm:^9.3.1":
+  version: 9.3.1
+  resolution: "react-redux@npm:9.3.1"
+  dependencies:
+    "@types/use-sync-external-store": "npm:^0.0.6"
+    use-sync-external-store: "npm:^1.4.0"
+  peerDependencies:
+    "@types/react": ^18.2.25 || ^19
+    react: ^18.0 || ^19
+    redux: ^5.0.0
+  peerDependenciesMeta:
+    "@types/react":
+      optional: true
+    redux:
+      optional: true
+  checksum: 10/bcb978b6374722327014fe57d9df34e8f6388ea4d21f442dbf879bc2389f968297e5b5ddc637c73f1c3611eb5398231567f2d6b5014324113c1a9fb9431570a9
+  languageName: node
+  linkType: hard
+
 "react@npm:^19.0.0":
   version: 19.0.0
   resolution: "react@npm:19.0.0"
@@ -3176,9 +3170,6 @@ __metadata:
     "@types/node": "npm:^24.0.3"
     "@types/react": "npm:^19.0.12"
     "@types/react-dom": "npm:^19.0.4"
-    "@veksa/re-reselect": "npm:^5.1.5"
-    "@veksa/react-redux": "npm:^9.3.2"
-    "@veksa/reselect": "npm:^5.2.2"
     "@vitest/coverage-v8": "npm:^4.1.10"
     expect-type: "npm:^1.2.1"
     jsdom: "npm:^30.0.0"
@@ -3187,6 +3178,7 @@ __metadata:
     oxlint: "npm:^1.76.0"
     react: "npm:^19.0.0"
     react-dom: "npm:^19.0.0"
+    react-redux: "npm:^9.3.1"
     redux: "npm:5.0.1"
     rimraf: "npm:^6.0.1"
     ts-node: "npm:^10.9.2"
@@ -3196,11 +3188,9 @@ __metadata:
     uuid: "npm:^14.0.1"
     vitest: "npm:^4.1.10"
   peerDependencies:
-    "@veksa/re-reselect": ^5.1.5
-    "@veksa/react-redux": ^9.3.2
-    "@veksa/reselect": ^5.2.2
     react: ^19.0.0
     react-dom: ^19.0.0
+    react-redux: ^9.2.0
   languageName: unknown
   linkType: soft
 
@@ -3999,6 +3989,15 @@ __metadata:
   dependencies:
     imurmurhash: "npm:^0.1.4"
   checksum: 10/40912a8963fc02fb8b600cf50197df4a275c602c60de4cac4f75879d3c48558cfac48de08a25cc10df8112161f7180b3bbb4d662aadb711568602f9eddee54f0
+  languageName: node
+  linkType: hard
+
+"use-sync-external-store@npm:^1.4.0":
+  version: 1.7.0
+  resolution: "use-sync-external-store@npm:1.7.0"
+  peerDependencies:
+    react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+  checksum: 10/cc102e193d079dda118846627f97ac8d34059ae7e1112188ed6330bd42a6b31c209cbb39923d4d663ddc42e5969913015778397131fcd3249909756c88ba9906
   languageName: node
   linkType: hard
 

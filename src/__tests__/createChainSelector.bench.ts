@@ -1,6 +1,6 @@
 import { bench, describe } from 'vitest';
-import { createSelector } from '@veksa/reselect';
-import { createCachedSelector } from '@veksa/re-reselect';
+import { createSelector } from '../core/createSelector';
+import { createCachedSelector } from '../core/createCachedSelector';
 import { createChainSelector } from '../createChainSelector';
 import { createBoundSelector } from '../createBoundSelector';
 import { createPropSelector } from '../createPropSelector';

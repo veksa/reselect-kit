@@ -1,7 +1,7 @@
 import { createElement, ReactNode } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { Provider } from '@veksa/react-redux';
+import { Provider } from 'react-redux';
 import { useSelectors } from '../useSelectors';
 
 // `children` is passed positionally (oxlint forbids it as a prop), so relax the

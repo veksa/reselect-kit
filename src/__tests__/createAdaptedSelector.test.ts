@@ -1,4 +1,4 @@
-import { createCachedSelector } from '@veksa/re-reselect';
+import { createCachedSelector } from '../core/createCachedSelector';
 import { commonState, State } from '../__data__/state';
 import { createAdaptedSelector } from '../createAdaptedSelector';
 import { createStructuredSelector } from '../createStructuredSelector';
@@ -87,13 +87,13 @@ describe('createAdaptedSelector', () => {
     );
   });
 
-  describe('integration with re-reselect', () => {
+  describe('integration with cached selectors', () => {
     const fullNameCachedSelector = createCachedSelector(
       [personSelector],
       ({ firstName = '', secondName = '' }) => `${firstName} ${secondName}`,
     )((_state, props) => props.id);
 
-    test('should decorate getMatchingSelector and removeMatchingSelector of dependency', () => {
+    test('should adapt the key selector of dependency', () => {
       const fullNameAdaptedCachedSelector = createAdaptedSelector(
         fullNameCachedSelector,
         (props: { personId: number }) => ({
@@ -104,25 +104,6 @@ describe('createAdaptedSelector', () => {
       if (!isCachedSelector(fullNameAdaptedCachedSelector)) {
         throw new Error('fullNameAdaptedCachedSelector should be cached');
       }
-
-      let selectorInstance = fullNameAdaptedCachedSelector.getMatchingSelector?.(commonState, {
-        personId: 1,
-      });
-      expect(selectorInstance).toBeUndefined();
-
-      fullNameAdaptedCachedSelector(commonState, { personId: 1 });
-      selectorInstance = fullNameAdaptedCachedSelector.getMatchingSelector?.(commonState, {
-        personId: 1,
-      });
-      expect(selectorInstance).toBeInstanceOf(Function);
-
-      fullNameAdaptedCachedSelector.removeMatchingSelector?.(commonState, {
-        personId: 1,
-      });
-      selectorInstance = fullNameAdaptedCachedSelector.getMatchingSelector?.(commonState, {
-        personId: 1,
-      });
-      expect(selectorInstance).toBeUndefined();
 
       const key = fullNameAdaptedCachedSelector.keySelector(commonState, {
         personId: 1,

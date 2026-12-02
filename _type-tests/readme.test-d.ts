@@ -1,5 +1,5 @@
 import { expectTypeOf } from 'expect-type';
-import { createCachedSelector } from '@veksa/re-reselect';
+import { createCachedSelector } from '../src/index';
 import {
   arrayComposeKeySelectors,
   createAdaptedSelector,
