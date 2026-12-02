@@ -28,9 +28,9 @@ yarn bench:core
 
 | Scenario (1000 products)                             |     mean |    hz |
 | ---------------------------------------------------- | -------: | ----: |
-| 1000 keyed reads, same state (all cache hits)        | 0.517 ms | 1,935 |
-| update + 1000 keyed reads                            | 0.599 ms | 1,669 |
-| update + 1000 chain reads (line → bound keyed range) | 1.892 ms |   529 |
+| 1000 keyed reads, same state (all cache hits)        | 0.454 ms | 2,202 |
+| update + 1000 keyed reads                            | 0.484 ms | 2,068 |
+| update + 1000 chain reads (line → bound keyed range) | 1.318 ms |   759 |
 
 ## Memory — `memory.measure.ts`
 
@@ -48,6 +48,5 @@ About 2.6 KB per keyed reselect instance: re-reselect builds a whole
 
 ## Environment
 
-The cost numbers above were taken with the machine under load (load average
-~11) and are preliminary; compare only runs taken on the same machine under
-similar load.
+Cost numbers are the median of three runs at load average below 5. Compare only
+runs taken on the same machine under similar load.
