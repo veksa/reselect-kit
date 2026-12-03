@@ -70,6 +70,13 @@ and import `createSelector` and `createCachedSelector` from `reselect-kit`.
   `dependencyRecomputations`, `resetDependencyRecomputations`, `memoize` and
   `argsMemoize`. A selector keeps `resultFunc`, `dependencies`,
   `recomputations()` and, when it has one, `keySelector`.
+- **Props are keyed by their contents.** A plain props object with at most 16
+  enumerable keys is compared key by key, symbol-keyed and non-enumerable ones
+  included, so a fresh `{ id }` on every call still reaches its entry. Other objects —
+  larger plain ones, class instances — are compared by reference, as every
+  argument was before: changing one in place goes unseen, so pass a new object
+  instead. Bound selectors follow this themselves and copy such props rather
+  than write the binding into them.
 - **The key selector is required** by `createCachedSelector`: an options object
   with neither `keySelector` nor `keySelectorCreator` throws when it is created,
   not on the first read.
@@ -321,9 +328,9 @@ createSelector(inputSelectors, combiner, options?);
 Runs the input selectors with the selector's arguments and the combiner with
 their results. The cache holds an entry per argument set: each argument after
 `state` is one level of the key, and a plain-object argument (props) adds its
-own keys and values, so an inline `{ id }` reaches the same entry on every call.
-Only own enumerable string keys count, and a plain object with more than 16
-of them is data rather than props, so it is keyed by reference. Other object
+own keys and values, symbol-keyed and non-enumerable ones included, so an
+inline `{ id }` reaches the same entry on every call. A plain object with more
+than 16 enumerable keys is data rather than props, so it is keyed by reference. Other object
 arguments are keyed by reference in a `WeakMap`, so they do not keep their
 entries alive.
 

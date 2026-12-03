@@ -1,3 +1,4 @@
+import { createSelector } from '../core/createSelector';
 import { createCachedSelector } from '../core/createCachedSelector';
 import { commonState, Person, State } from '../__data__/state';
 import { createBoundSelector } from '../createBoundSelector';
@@ -429,5 +430,70 @@ describe('createBoundSelector', () => {
     }) as unknown;
 
     expect(key).toBe('1:20:3');
+  });
+});
+
+describe('createBoundSelector over props keyed by reference', () => {
+  type Props = { id: number; tag?: string } & Record<string, unknown>;
+
+  const makeBase = () =>
+    createSelector(
+      [(_: unknown, props: Props) => props.id, (_: unknown, props: Props) => props.tag],
+      (id, tag) => ({ id, tag }),
+    );
+
+  const bigProps = () => {
+    const props: Record<string, unknown> = { tag: 'x' };
+    for (let i = 0; i < 20; i++) props[`k${i}`] = i;
+    return props;
+  };
+
+  test('gives each binding its own result over the same large props object', () => {
+    const base = makeBase();
+    const one = createBoundSelector(base, { id: 1 });
+    const two = createBoundSelector(base, { id: 2 });
+    const props = bigProps();
+    const state = {};
+
+    expect(one(state, props as never).id).toBe(1);
+    expect(two(state, props as never).id).toBe(2);
+    expect(one(state, props as never).id).toBe(1);
+    expect(props).toEqual(bigProps());
+  });
+
+  test('gives each binding its own result over the same class instance', () => {
+    class Row {
+      tag = 'x';
+      get label() {
+        return `row ${this.tag}`;
+      }
+    }
+    const base = createSelector(
+      [
+        (_: unknown, props: { id: number; label: string }) => props.id,
+        (_: unknown, props: { id: number; label: string }) => props.label,
+      ],
+      (id, label) => ({ id, label }),
+    );
+    const one = createBoundSelector(base, { id: 1 });
+    const two = createBoundSelector(base, { id: 2 });
+    const row = new Row();
+    const state = {};
+
+    expect(one(state, row as never)).toEqual({ id: 1, label: 'row x' });
+    expect(two(state, row as never)).toEqual({ id: 2, label: 'row x' });
+    expect(Object.keys(row)).toEqual(['tag']);
+  });
+
+  test('copies large props for a binding of several keys too', () => {
+    const base = makeBase();
+    const one = createBoundSelector(base, { id: 1, tag: 'a' });
+    const two = createBoundSelector(base, { id: 2, tag: 'b' });
+    const props = bigProps();
+    const state = {};
+
+    expect(one(state, props as never)).toEqual({ id: 1, tag: 'a' });
+    expect(two(state, props as never)).toEqual({ id: 2, tag: 'b' });
+    expect(props).toEqual(bigProps());
   });
 });

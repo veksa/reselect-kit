@@ -11,6 +11,16 @@ import { isObject } from './_helpers/isObject';
 import { getObjectPaths } from './_helpers/getObjectPaths';
 import { arePathsEqual } from './_helpers/arePathsEqual';
 import { defaultKeySelector } from './keys/defaultKeySelector';
+import { isKeyedByReference } from './core/createSelector';
+
+/**
+ * The caller's props with the binding applied, as a new object of the same
+ * prototype. Used for props the selector core tells apart by reference only:
+ * written into in place, they would reach the entry of a call with another
+ * binding and get its result.
+ */
+const copyWithBinding = (props: object, binding: Record<string, unknown>) =>
+  Object.assign(Object.create(Object.getPrototypeOf(props)) as object, props, binding);
 
 const generateBindingName = <P extends object>(binding: P) => {
   const structure = Object.keys(binding).reduce(
@@ -56,6 +66,10 @@ export type BoundSelectorOptions<S, P2, P1 extends Partial<P2>, R> = {
  * call: the `{ result, rollback }` object and the `rollback` closure. On a
  * graph with a bound selector per row those are the calls that dominate.
  *
+ * Props the selector core keys by reference — not plain, or more than 16
+ * enumerable keys — are copied instead: written into in place, two bindings
+ * over the same props object would share one cache entry.
+ *
  * The `delete` in the restore stays deliberately. Leaving the key behind as
  * `undefined` would be cheaper — it avoids putting the caller's props object
  * into dictionary mode — but it also changes the object's shape, and
@@ -91,6 +105,10 @@ const applyBinding = <S, P2, P1 extends Partial<P2>, R>(
         return baseSelector(state, props as unknown as P1);
       }
 
+      if (isKeyedByReference(target)) {
+        return baseSelector(state, copyWithBinding(target, source) as P1);
+      }
+
       const had = Object.prototype.hasOwnProperty.call(target, key);
       target[key] = value;
 
@@ -107,6 +125,10 @@ const applyBinding = <S, P2, P1 extends Partial<P2>, R>(
   }
 
   return (state: S, props: Omit<P1, keyof P2> | void) => {
+    if (isKeyedByReference(props)) {
+      return baseSelector(state, copyWithBinding(props as object, source) as P1);
+    }
+
     // `temporaryAssign` falls back to the binding itself when there are no props
     // to merge into, which is the read of a fully bound selector.
     const { result: nextProps, rollback } = temporaryAssign(

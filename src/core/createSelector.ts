@@ -136,7 +136,7 @@ const objectMarker = (size: number) =>
   objectMarkers[size] ?? (objectMarkers[size] = Symbol(`object(${size})`));
 
 /**
- * Plain objects with more own keys than this are keyed by reference: they are
+ * Plain objects with more enumerable keys than this are keyed by reference: they are
  * data, such as a dictionary of entities, rather than props, and walking them
  * on every call would cost a level per key.
  */
@@ -178,6 +178,33 @@ const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
+/**
+ * Whether an argument after `state` is told apart only by its reference, so a
+ * change made to it in place goes unseen: an object that is not plain, or a
+ * plain one with more than {@link MAX_KEYED_PROPS} enumerable keys. Smaller plain
+ * objects are keyed by their contents.
+ */
+export const isKeyedByReference = (arg: unknown): boolean =>
+  isObjectLike(arg) && (!isPlainObject(arg) || hasManyKeys(arg));
+
+/**
+ * Whether a plain object has more than {@link MAX_KEYED_PROPS} enumerable
+ * string keys. Counted with `for…in`, which allocates nothing and stops early:
+ * this runs on every call of a bound selector. Symbol-keyed and non-enumerable
+ * props do not count towards the limit, but are still part of a content key.
+ */
+const hasManyKeys = (arg: object): boolean => {
+  let count = 0;
+
+  for (const _ in arg) {
+    if (++count > MAX_KEYED_PROPS) {
+      return true;
+    }
+  }
+
+  return false;
+};
+
 const child = (node: Node, part: unknown): Node => {
   if (isObjectLike(part)) {
     const objects = node.objects ?? (node.objects = new WeakMap());
@@ -213,13 +240,13 @@ const findNode = (root: Node, args: IArguments): Node => {
     if (isPlainObject(arg)) {
       // Every own key: symbol-keyed and non-enumerable props are read by input
       // selectors too, so they are part of the key.
-      const keys = Reflect.ownKeys(arg);
-      const size = keys.length;
-
-      if (size > MAX_KEYED_PROPS) {
+      if (hasManyKeys(arg)) {
         node = child(child(node, BY_REFERENCE), arg);
         continue;
       }
+
+      const keys = Reflect.ownKeys(arg);
+      const size = keys.length;
 
       node = child(node, objectMarker(size));
 
