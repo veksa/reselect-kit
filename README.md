@@ -318,12 +318,19 @@ Runs the input selectors with the selector's arguments and the combiner with
 their results. The cache holds an entry per argument set: each argument after
 `state` is one level of the key, and a plain-object argument (props) adds its
 own keys and values, so an inline `{ id }` reaches the same entry on every call.
-Object arguments are keyed by reference in a `WeakMap`, so they do not keep
-their entries alive.
+Only own enumerable string keys count, and a plain object with more than 16
+of them is data rather than props, so it is keyed by reference. Other object
+arguments are keyed by reference in a `WeakMap`, so they do not keep their
+entries alive.
 
 Each entry returns its result again when called with the same state, and
 otherwise reruns the input selectors and recomputes only when one of their
-results changed.
+results changed. Without a `keySelector`, the last input results and their
+result are also shared by all entries: a selector whose inputs ignore the
+props computes once for every caller, as a single memoized selector does.
+
+Entries are kept for the lifetime of the selector unless `cacheLifetime` is
+set, so give one to selectors read with many different props.
 
 | Option                | What it does                                                                                          |
 | --------------------- | ----------------------------------------------------------------------------------------------------- |
@@ -353,9 +360,10 @@ initGarbageCollector();
 ```
 
 Starts the one timer that sweeps every selector created with `cacheLifetime`,
-every 10 seconds. An entry lives up to one interval longer than its lifetime;
-reading it refreshes it. Without the collector nothing expires. Calling it more
-than once does nothing, and the timer never keeps a Node process alive.
+every 10 seconds. An entry lives at least its lifetime and at most two
+intervals longer; reading it refreshes it. Without the collector nothing
+expires. Calling it more than once does nothing, and the timer never keeps a
+Node process alive.
 
 #### createChainSelector
 

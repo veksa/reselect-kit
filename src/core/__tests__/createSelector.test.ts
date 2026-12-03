@@ -1,6 +1,8 @@
 import { createSelector } from '../createSelector';
 import { createCachedSelector } from '../createCachedSelector';
-import { runSweeps, SWEEP_INTERVAL } from '../sweeper';
+import { initGarbageCollector, runSweeps, SWEEP_INTERVAL } from '../sweeper';
+
+initGarbageCollector();
 
 interface State {
   items: Record<number, { value: number }>;
@@ -59,6 +61,48 @@ describe('createSelector', () => {
 
     expect(args({}, { a: 1 }, 'b', 2)).toBe(3);
     expect(args({}, { a: 1, b: 2 })).toBe(1);
+  });
+
+  test('shares the result between arguments when the inputs ignore them', () => {
+    const total = createSelector(
+      [(state: State, _props: { id: number }) => state.items],
+      (all) => ({ count: Object.keys(all).length }),
+    );
+    const state = makeState();
+    const first = total(state, { id: 1 });
+
+    expect(total(state, { id: 2 })).toBe(first);
+    expect(total({ ...state, other: 1 }, { id: 3 })).toBe(first);
+    expect(total.recomputations()).toBe(1);
+  });
+
+  test('keys plain objects with many keys by reference', () => {
+    const seen = createSelector([(_: unknown, data: Record<string, number>) => data], (data) => ({
+      size: Object.keys(data).length,
+    }));
+    const big = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`k${i}`, i]));
+    const state = {};
+    const first = seen(state, big);
+
+    expect(seen(state, big)).toBe(first);
+    expect(seen(state, { ...big })).not.toBe(first);
+  });
+
+  test('rejects the variadic form', () => {
+    const select = createSelector as unknown as (...args: unknown[]) => unknown;
+
+    expect(() => select(items, itemId, () => 0)).toThrow(TypeError);
+  });
+
+  test('keeps an entry for at least its lifetime when it is shorter than a sweep', () => {
+    const value = createSelector([items, itemId], (all, id) => ({ value: all[id].value }), {
+      cacheLifetime: SWEEP_INTERVAL / 2,
+    });
+    const state = makeState();
+    const one = value(state, { id: 1 });
+
+    runSweeps();
+    expect(value(state, { id: 1 })).toBe(one);
   });
 
   test('keys object arguments by reference', () => {
@@ -136,8 +180,10 @@ describe('createSelector', () => {
 
     runSweeps();
     runSweeps();
+    // Moves the result shared by all entries off `one`.
+    value(state, { id: 2 });
     expect(value(state, { id: 1 })).not.toBe(one);
-    expect(value.recomputations()).toBe(2);
+    expect(value.recomputations()).toBe(3);
 
     // Kept alive by reads in between sweeps.
     const again = value(state, { id: 1 });

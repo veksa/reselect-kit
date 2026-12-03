@@ -4,7 +4,7 @@ import type {
   SelectorArray,
   SelectorResultArray,
 } from './types';
-import { registerSweep, sweepClock } from './sweeper';
+import { isCollecting, registerSweep, SWEEP_INTERVAL, sweepClock } from './sweeper';
 
 /** Computes the cache key of a call from the selector's own arguments. */
 export type KeySelector<S = any> = (state: S, ...params: any[]) => any;
@@ -110,6 +110,8 @@ interface Node {
   primitives: Map<unknown, Node> | null;
   /** Children under object and function key parts. */
   objects: WeakMap<object, Node> | null;
+  /** How many children were stored in `objects` and not deleted since. */
+  objectCount: number;
   entry: Entry | null;
   parent: Node | null;
   /** The key part this node is stored under in its parent. */
@@ -127,9 +129,20 @@ const objectMarkers: symbol[] = [];
 const objectMarker = (size: number) =>
   objectMarkers[size] ?? (objectMarkers[size] = Symbol(`object(${size})`));
 
+/**
+ * Plain objects with more own keys than this are keyed by reference: they are
+ * data, such as a dictionary of entities, rather than props, and walking them
+ * on every call would cost a level per key.
+ */
+const MAX_KEYED_PROPS = 16;
+
+/** Marks a plain-object argument keyed by reference. */
+const BY_REFERENCE: unique symbol = Symbol('by reference');
+
 const newNode = (parent: Node | null, part: unknown): Node => ({
   primitives: null,
   objects: null,
+  objectCount: 0,
   entry: null,
   parent,
   part,
@@ -166,6 +179,7 @@ const child = (node: Node, part: unknown): Node => {
     if (next === undefined) {
       next = newNode(node, part);
       objects.set(part, next);
+      node.objectCount++;
     }
 
     return next;
@@ -192,7 +206,12 @@ const findNode = (root: Node, args: IArguments): Node => {
     if (isPlainObject(arg)) {
       let size = 0;
       for (const key in arg) {
-        if (Object.prototype.hasOwnProperty.call(arg, key)) size++;
+        if (Object.prototype.hasOwnProperty.call(arg, key) && ++size > MAX_KEYED_PROPS) break;
+      }
+
+      if (size > MAX_KEYED_PROPS) {
+        node = child(child(node, BY_REFERENCE), arg);
+        continue;
       }
 
       node = child(node, objectMarker(size));
@@ -226,8 +245,9 @@ const findKeyNode = (root: Node, key: readonly unknown[]): Node => {
 
 /**
  * Removes a node that holds nothing, then its ancestors that are left holding
- * nothing. A level with object children is kept: a `WeakMap` cannot tell
- * whether it is empty, and its children go with their key objects anyway.
+ * nothing. A level whose object children were not all deleted here is kept:
+ * a `WeakMap` cannot tell whether the garbage collector took some, and those
+ * go with their key objects anyway.
  */
 const prune = (node: Node) => {
   let current: Node | null = node;
@@ -236,16 +256,34 @@ const prune = (node: Node) => {
     current !== null &&
     current.parent !== null &&
     current.entry === null &&
-    current.objects === null &&
+    current.objectCount === 0 &&
     (current.primitives === null || current.primitives.size === 0)
   ) {
+    const parent: Node = current.parent;
+
     if (isObjectLike(current.part)) {
-      current.parent.objects?.delete(current.part);
+      if (parent.objects?.delete(current.part) && --parent.objectCount === 0) {
+        parent.objects = null;
+      }
     } else {
-      current.parent.primitives?.delete(current.part);
+      parent.primitives?.delete(current.part);
     }
-    current = current.parent;
+    current = parent;
   }
+};
+
+const sameResults = (a: unknown[], b: unknown[]) => {
+  if (a.length !== b.length) {
+    return false;
+  }
+
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+
+  return true;
 };
 
 const sameParams = (params: unknown[], args: IArguments) => {
@@ -276,6 +314,12 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
   combiner: Combiner<InputSelectors, Result>,
   options: CreateSelectorOptions<Result, GetStateFromSelectors<InputSelectors>> = {},
 ): OutputSelector<InputSelectors, Result> {
+  if (!Array.isArray(inputSelectors) || typeof combiner !== 'function') {
+    throw new TypeError(
+      'createSelector: pass the input selectors as an array, then the combiner: createSelector([a, b], combiner).',
+    );
+  }
+
   const { keySelector, resultEqualityCheck, cacheLifetime } = options;
   const keyOf = keySelector as ((...args: unknown[]) => unknown) | undefined;
   const inputs = inputSelectors as unknown as ((...args: unknown[]) => unknown)[];
@@ -290,14 +334,23 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
   const byKey = new Map<unknown, Entry>();
   const keyRoot = newNode(null, undefined);
 
-  // Entries that can expire; only tracked with a `cacheLifetime`.
+  // Without a key selector, the last input results and the result computed
+  // from them are shared by every entry, so entries whose inputs ignore the
+  // arguments still compute once, as a single memoized selector would.
+  let lastInputs: unknown[] | null = null;
+  let lastResult: unknown;
+
+  // Entries that can expire; only tracked with a `cacheLifetime` once the
+  // garbage collector runs, so nothing holds on to them otherwise.
   const live = cacheLifetime === undefined ? null : new Set<Entry>();
 
   const sweep = (now: number) => {
     const set = live as Set<Entry>;
 
     set.forEach((entry) => {
-      if (now - entry.readAt > (cacheLifetime as number)) {
+      // `readAt` is the clock of the sweep before the read, so the read may
+      // have happened up to one interval later: only that much is certain.
+      if (now - entry.readAt - SWEEP_INTERVAL >= (cacheLifetime as number)) {
         set.delete(entry);
 
         if (entry.node === null) {
@@ -313,7 +366,7 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
   };
 
   const track = (entry: Entry) => {
-    if (live !== null) {
+    if (live !== null && isCollecting()) {
       if (live.size === 0) registerSweep(sweep);
       live.add(entry);
     }
@@ -353,8 +406,19 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
       results = [];
     }
 
-    recomputations++;
-    const result = resultFunc.apply(null, results);
+    let result: unknown;
+
+    if (keySelector === undefined && lastInputs !== null && sameResults(lastInputs, results)) {
+      result = lastResult;
+    } else {
+      recomputations++;
+      result = resultFunc.apply(null, results);
+
+      if (keySelector === undefined) {
+        lastInputs = results;
+        lastResult = result;
+      }
+    }
 
     entry.inputs = results;
 

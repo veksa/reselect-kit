@@ -4,9 +4,9 @@
  * One timer sweeps all registered caches every {@link SWEEP_INTERVAL}. Reads
  * stamp their entries with a coarse clock that only moves on a sweep, so a
  * cache hit reads a number instead of calling `Date.now()`. An entry is
- * dropped by the first sweep that finds it unread for longer than its
- * lifetime, so it lives between one and two intervals past its lifetime at
- * most, as with an interval cache swept on a timer.
+ * dropped by the first sweep after which it is certain to have gone unread
+ * for its whole lifetime: it lives at least that long, and at most two
+ * intervals longer.
  */
 
 /** A cache's sweep: drops what has expired and returns whether anything is left. */
@@ -18,6 +18,9 @@ const sweeps = new Set<Sweep>();
 
 let clock = 0;
 let started = false;
+
+/** Whether `initGarbageCollector()` has started the sweeps. */
+export const isCollecting = (): boolean => started;
 
 /** The time of the last sweep, in milliseconds since the collector started. */
 export const sweepClock = (): number => clock;
