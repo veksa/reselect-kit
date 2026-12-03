@@ -90,8 +90,14 @@ export interface MemoizedSelector<
 
 /** The memoized state of one cache entry. */
 interface Entry {
-  /** The state of the last call, `NONE` before the first. */
-  state: unknown;
+  /**
+   * The selector's state version at the last call, 0 before the first. The
+   * state itself is held once per selector, not per entry, so idle entries do
+   * not keep old states alive.
+   */
+  version: number;
+  /** Whether the entry is in the selector's set of entries that can expire. */
+  tracked: boolean;
   /** The arguments after `state` of the last call; only kept with a `keySelector`. */
   params: unknown[] | null;
   /** The results of the input selectors the result was computed from. */
@@ -149,7 +155,8 @@ const newNode = (parent: Node | null, part: unknown): Node => ({
 });
 
 const newEntry = (node: Node | null, key: unknown): Entry => ({
-  state: NONE,
+  version: 0,
+  tracked: false,
   params: null,
   inputs: null,
   result: undefined,
@@ -340,6 +347,10 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
   let lastInputs: unknown[] | null = null;
   let lastResult: unknown;
 
+  // The state of the last call, and a number that changes with it.
+  let lastState: unknown = NONE;
+  let version = 0;
+
   // Entries that can expire; only tracked with a `cacheLifetime` once the
   // garbage collector runs, so nothing holds on to them otherwise.
   const live = cacheLifetime === undefined ? null : new Set<Entry>();
@@ -362,13 +373,26 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
       }
     });
 
-    return set.size > 0;
+    if (set.size > 0) {
+      return true;
+    }
+
+    // Nothing left to share the last result with.
+    lastInputs = null;
+    lastResult = undefined;
+
+    return false;
   };
 
-  const track = (entry: Entry) => {
-    if (live !== null && isCollecting()) {
+  // Stamps a read. An entry created before the garbage collector started is
+  // put up for expiry on its first read after.
+  const touch = (entry: Entry) => {
+    entry.readAt = sweepClock();
+
+    if (live !== null && !entry.tracked && isCollecting()) {
       if (live.size === 0) registerSweep(sweep);
       live.add(entry);
+      entry.tracked = true;
     }
   };
 
@@ -427,6 +451,11 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
       resultEqualityCheck !== undefined &&
       resultEqualityCheck(entry.result as Result, result as Result)
     ) {
+      // Entries sharing these inputs get the reference this one keeps.
+      if (keySelector === undefined) {
+        lastResult = entry.result;
+      }
+
       return entry.result;
     }
 
@@ -439,20 +468,24 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
     const args = arguments;
     let entry: Entry;
 
+    if (state !== lastState) {
+      lastState = state;
+      version++;
+    }
+
     if (keySelector === undefined) {
       const node = args.length === 1 ? root : findNode(root, args);
 
       if (node.entry === null) {
         node.entry = newEntry(node, undefined);
-        track(node.entry);
       }
 
       entry = node.entry;
 
       // The key holds every argument after `state`, so the same entry means the
       // same arguments.
-      if (entry.state === state) {
-        entry.readAt = sweepClock();
+      if (entry.version === version) {
+        touch(entry);
         return entry.result;
       }
     } else {
@@ -469,7 +502,6 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
 
         if (node.entry === null) {
           node.entry = newEntry(node, undefined);
-          track(node.entry);
         }
 
         entry = node.entry;
@@ -479,26 +511,25 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
         if (found === undefined) {
           found = newEntry(null, key);
           byKey.set(key, found);
-          track(found);
         }
 
         entry = found;
       }
 
       // Calls with different arguments may share a key, so they are compared too.
-      if (entry.state === state && entry.params !== null && sameParams(entry.params, args)) {
-        entry.readAt = sweepClock();
+      if (entry.version === version && entry.params !== null && sameParams(entry.params, args)) {
+        touch(entry);
         return entry.result;
       }
     }
 
     const result = evaluate(entry, args);
 
-    entry.state = state;
+    entry.version = version;
     if (keySelector !== undefined) {
       entry.params = Array.prototype.slice.call(args, 1);
     }
-    entry.readAt = sweepClock();
+    touch(entry);
 
     return result;
   }

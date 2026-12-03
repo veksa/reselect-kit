@@ -65,7 +65,11 @@ and import `createSelector` and `createCachedSelector` from `reselect-kit`.
 - **Chain options.** `ChainSelectorOptions.createSelectorOptions` returns
   `{ resultEqualityCheck, cacheLifetime }` instead of `{ selectorCreator, cacheObject }`.
 - **Removed from selectors:** `getMatchingSelector`, `removeMatchingSelector`,
-  `clearCache` and `cache`.
+  `clearCache` and `cache`, and of the reselect selector API
+  `resetRecomputations`, `memoizedResultFunc`, `lastResult`,
+  `dependencyRecomputations`, `resetDependencyRecomputations`, `memoize` and
+  `argsMemoize`. A selector keeps `resultFunc`, `dependencies`,
+  `recomputations()` and, when it has one, `keySelector`.
 - **The key selector is required** by `createCachedSelector`: an options object
   with neither `keySelector` nor `keySelectorCreator` throws when it is created,
   not on the first read.

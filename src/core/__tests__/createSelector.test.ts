@@ -280,6 +280,49 @@ describe('createSelector edge cases', () => {
     expect(calls).toBe(0);
   });
 
+  test('keeps results across alternating states', () => {
+    const value = createSelector([items, itemId], (all, id) => ({ value: all[id].value }));
+    const a = makeState();
+    const b = { ...a, other: 1 };
+    const one = value(a, { id: 1 });
+
+    value(b, { id: 2 });
+    expect(value(a, { id: 1 })).toBe(one);
+    expect(value(b, { id: 1 })).toBe(one);
+    expect(value.recomputations()).toBe(2);
+  });
+
+  test('gives entries sharing inputs the reference resultEqualityCheck kept', () => {
+    const list = createSelector(
+      [(state: State, _props: { id: number }) => state.items],
+      (all) => Object.keys(all),
+      { resultEqualityCheck: (a, b) => a.join() === b.join() },
+    );
+    const state = makeState();
+    const first = list(state, { id: 1 });
+
+    // Equal items: entry 1 keeps `first`, and a new entry over the same
+    // inputs gets that reference too.
+    const next = { ...state, items: { ...state.items } };
+    expect(list(next, { id: 1 })).toBe(first);
+    expect(list(next, { id: 2 })).toBe(first);
+  });
+
+  test('recomputes once every entry has expired', () => {
+    const total = createSelector(
+      [(state: State, _props: { id: number }) => state.items],
+      (all) => ({ count: Object.keys(all).length }),
+      { cacheLifetime: SWEEP_INTERVAL },
+    );
+    const state = makeState();
+    const first = total(state, { id: 1 });
+
+    runSweeps();
+    runSweeps();
+    expect(total(state, { id: 2 })).not.toBe(first);
+    expect(total.recomputations()).toBe(2);
+  });
+
   test('passes every argument to the input selectors', () => {
     const value = createSelector(
       [(_: unknown, a: number, b: string, c: boolean) => `${a}${b}${c}`],
