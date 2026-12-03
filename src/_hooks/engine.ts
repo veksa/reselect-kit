@@ -1,3 +1,4 @@
+import { sameValue } from '../_helpers/sameValue';
 import {
   type Deps,
   type Frame,
@@ -640,7 +641,10 @@ export class Engine {
         continue;
       }
 
-      if (Object.is(value, subscriber.value)) {
+      // The same content counts as the same value: a memoized selector whose
+      // cache dropped its entry builds an equal object again, and what the
+      // component shows still holds.
+      if (sameValue(value, subscriber.value, 3)) {
         continue;
       }
 

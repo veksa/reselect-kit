@@ -10,6 +10,7 @@ import { createCachedSelector } from '../../core/createCachedSelector';
 import { createBoundSelector } from '../../createBoundSelector';
 import { engineOf, newSubscriber, setEagerTracking, setWatchdogSample } from '../engine';
 import { createPropSelector } from '../../createPropSelector';
+import { initGarbageCollector, runSweeps, SWEEP_INTERVAL } from '../../core/sweeper';
 
 type Item = { name: string; price: number };
 type State = {
@@ -370,6 +371,34 @@ describe('useSelector tracking', () => {
     dispatch({ type: 'other' });
 
     expect(last(view.values)).toBe('2');
+  });
+
+  test('leaves a selector whose cache dropped its entry where it hangs', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    setWatchdogSample(4);
+    initGarbageCollector();
+    const { mount, dispatch } = setup();
+
+    // Once the entries are swept, a read of the selector gives a new object
+    // with the same content: what the rows show still holds.
+    const selectRow = createSelector(
+      [(s: State, props: { id: string }) => s.items[props.id]],
+      (item) => ({ price: item.price }),
+      { keySelector: (_: State, props: { id: string }) => props.id, cacheLifetime: SWEEP_INTERVAL },
+    );
+    const a = probe(selectRow, { id: 'a' });
+    const b = probe(selectRow, { id: 'b' });
+
+    mount(createElement(Fragment, null, a.element, b.element));
+    runSweeps();
+    runSweeps();
+    runSweeps();
+    dispatch({ type: 'other' });
+
+    expect(error).not.toHaveBeenCalled();
+    dispatch({ type: 'price', id: 'a', price: 10 });
+    expect(last(a.values)).toEqual({ price: 10 });
+    expect(last(b.values)).toEqual({ price: 2 });
   });
 
   test('follows new props to the parts they read', () => {

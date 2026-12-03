@@ -658,8 +658,9 @@ reference changed.
 - **A read the proxy cannot see** — the store read directly, or a memoizer
   outside the kit that returns a result without reading the state — is caught
   by a watchdog that re-reads a few selectors per dispatch on the raw state
-  (four in development, one in production). A selector found reading past the
-  tracking goes back to depending on the whole state, and in development the
+  (four in development, one in production). A result with the same content
+  counts as the same, such as an object rebuilt after its cache entry expired.
+  A selector found reading past the tracking goes back to depending on the whole state, and in development the
   kit names it in a console error once.
 
 ### Key Selectors
