@@ -768,6 +768,11 @@ see [BASELINE.md](src/__compat__/BASELINE.md). Keyed reads run about 3–5× fas
 a keyed entry takes a fraction of the memory, since there is no whole selector
 per key.
 
+[benchmarks/compare](benchmarks/compare) runs 1.1.4 and this checkout on a large
+store, without React and with 20 000 subscribed rows in headless Chrome. There an
+update settles about 17× sooner and the heap after mount is half the size; see
+[RESULTS.md](benchmarks/compare/RESULTS.md).
+
 ## Contributing
 
 This project welcomes contributions and suggestions. Feel free to submit a Pull Request.
