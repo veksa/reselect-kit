@@ -99,9 +99,21 @@ export type PolymorphicCachedOptions<
   | ((state: GetStateFromSelectors<InputSelectors>, ...params: KeySelectorParams) => unknown)
   | CreateCachedSelectorOptions<InputSelectors, Result, KeySelectorParams>;
 
-/** The second call of `createCachedSelector(...)`. */
+/**
+ * The second call of `createCachedSelector(...)`.
+ *
+ * Both signatures default the key selector's params to the input selectors'
+ * own. The argument always overrides the default, so it changes no inference;
+ * it keeps the input selectors' props readable on the creator itself, apart
+ * from the ones a key selector adds, which lint rules comparing the two rely
+ * on.
+ */
 export type CachedSelectorFactory<InputSelectors extends SelectorArray, Result> = {
-  <KeySelectorParams extends KeySelectorParamsConstraint<InputSelectors>>(
+  <
+    KeySelectorParams extends KeySelectorParamsConstraint<InputSelectors> = [
+      ...InputParams<InputSelectors>,
+    ],
+  >(
     keySelector: (
       state: GetStateFromSelectors<InputSelectors>,
       ...params: KeySelectorParams
