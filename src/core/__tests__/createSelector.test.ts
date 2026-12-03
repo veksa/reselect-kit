@@ -208,6 +208,100 @@ describe('createSelector', () => {
   });
 });
 
+describe('createSelector edge cases', () => {
+  test('expires entries keyed by an object in the props', () => {
+    const value = createSelector(
+      [items, (_: State, props: { id: number; onClick: () => void }) => props.id],
+      (all, id) => ({ value: all[id].value }),
+      { cacheLifetime: SWEEP_INTERVAL },
+    );
+    const state = makeState();
+    const onClick = () => {};
+    const one = value(state, { id: 1, onClick });
+
+    expect(value(state, { id: 1, onClick })).toBe(one);
+
+    runSweeps();
+    runSweeps();
+    // Moves the result shared by all entries off `one`.
+    value(state, { id: 2, onClick });
+    expect(value(state, { id: 1, onClick })).not.toBe(one);
+  });
+
+  test('registers again for sweeps once a sweep emptied it', () => {
+    const value = createSelector([items, itemId], (all, id) => ({ value: all[id].value }), {
+      keySelector: itemId,
+      cacheLifetime: SWEEP_INTERVAL,
+    });
+    const state = makeState();
+
+    value(state, { id: 1 });
+    runSweeps();
+    runSweeps();
+
+    const again = value(state, { id: 1 });
+    runSweeps();
+    expect(value(state, { id: 1 })).toBe(again);
+    runSweeps();
+    runSweeps();
+    expect(value(state, { id: 1 })).not.toBe(again);
+  });
+
+  test('keeps keyed entries apart from array keys of the same parts', () => {
+    const value = createSelector([itemId], (id) => ({ id }), {
+      keySelector: (_: State, props: { id: number }) => (props.id === 1 ? 'a' : ['a']),
+    });
+    const state = makeState();
+
+    expect(value(state, { id: 1 })).toEqual({ id: 1 });
+    expect(value(state, { id: 2 })).toEqual({ id: 2 });
+  });
+
+  test('tells apart array keys of different lengths', () => {
+    const value = createSelector([itemId], (id) => ({ id }), {
+      keySelector: (_: State, props: { id: number }) => (props.id === 1 ? ['a'] : ['a', undefined]),
+    });
+    const state = makeState();
+
+    expect(value(state, { id: 1 })).toEqual({ id: 1 });
+    expect(value(state, { id: 2 })).toEqual({ id: 2 });
+  });
+
+  test('does not call resultEqualityCheck for the first result of an entry', () => {
+    let calls = 0;
+    const value = createSelector([items], (all) => Object.keys(all).length, {
+      resultEqualityCheck: (a, b) => {
+        calls++;
+        return a === b;
+      },
+    });
+
+    value(makeState());
+    expect(calls).toBe(0);
+  });
+
+  test('passes every argument to the input selectors', () => {
+    const value = createSelector(
+      [(_: unknown, a: number, b: string, c: boolean) => `${a}${b}${c}`],
+      (joined) => joined,
+    );
+
+    expect(value({}, 1, 'x', true)).toBe('1xtrue');
+    expect(value({}, 2, 'y', false)).toBe('2yfalse');
+    expect(value({}, 1, 'x', true)).toBe('1xtrue');
+    expect(value.recomputations()).toBe(2);
+  });
+
+  test('keys props objects without a prototype by their contents', () => {
+    const value = createSelector([itemId], (id) => ({ id }));
+    const state = makeState();
+    const props = Object.assign(Object.create(null), { id: 1 }) as { id: number };
+    const first = value(state, props);
+
+    expect(value(state, { id: 1 })).toBe(first);
+  });
+});
+
 describe('createCachedSelector', () => {
   test('takes the key selector as a function or in options', () => {
     const state = makeState();
