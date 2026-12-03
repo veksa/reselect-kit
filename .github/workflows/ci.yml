@@ -1,9 +1,18 @@
+# Checks on every push to main and every pull request; the release workflow runs them again on its tag.
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-and-test:
@@ -75,3 +84,39 @@ jobs:
         run: |
           yarn tsc --version
           yarn test:types
+
+  package:
+    name: npm package contents
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Build
+        run: yarn build
+
+      - name: The package carries what its users need, and no tests
+        run: |
+          npm pack --dry-run --json --ignore-scripts > pack.json
+          node -e '
+            const files = require("./pack.json")[0].files.map(f => f.path);
+            const need = ["dist/reselectKit.mjs", "dist/reselectKit.d.ts", "dist/cjs/index.js",
+              "dist/cjs/reselectKit.development.cjs", "dist/cjs/reselectKit.production.min.cjs",
+              "src/index.ts", "README.md", "LICENSE.md", "package.json"];
+            const missing = need.filter(f => !files.includes(f));
+            const extra = files.filter(f => /__compat__|__tests__/.test(f));
+            if (missing.length) { console.error("missing from the package: " + missing.join(", ")); process.exit(1); }
+            if (extra.length) { console.error("tests in the package: " + extra.join(", ")); process.exit(1); }
+            console.log(files.length + " files");'

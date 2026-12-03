@@ -1,27 +1,37 @@
+# A version tag (`yarn release 2.0.0` makes and pushes `v2.0.0`) publishes the package from that commit.
+# npm gets the version staged, not published: a maintainer approves it with 2FA (`npm stage list reselect-kit`,
+# then `npm stage approve <id>`), and only then can it be installed. Needs the NPM_TOKEN secret: a granular
+# token with "Read and write (stage only)" on reselect-kit.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    name: Release ${{ github.ref_name }}
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  npm:
+    name: Stage ${{ github.ref_name }} on npm
+    needs: checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
           node-version: '24.x'
+          registry-url: https://registry.npmjs.org
 
       - name: Enable Corepack
         run: corepack enable
@@ -37,18 +47,38 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
-      - name: Run tests
-        run: yarn test
-
       - name: Build
         run: yarn build
+
+      # `npm stage` needs npm 11.15 or later.
+      - name: Install npm 11
+        run: npm install --global npm@11
+
+      # A pre-release (2.1.0-beta.1) goes to the `next` dist-tag.
+      - name: Stage the package
+        run: npm stage publish --provenance --access public --tag ${{ contains(github.ref_name, '-') && 'next' || 'latest' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  github:
+    name: GitHub release ${{ github.ref_name }}
+    needs: npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Write release notes
         run: |
           previous="$(git describe --tags --abbrev=0 "$GITHUB_REF_NAME^" 2>/dev/null || true)"
           range="${previous:+$previous..}$GITHUB_REF_NAME"
           {
-            git log --no-merges --format='- %s (%h)' "$range" | grep -v '^- inc version' || true
+            git log --no-merges --format='- %s (%h)' "$range" | grep -Ev '^- (inc version|chore\(release\))' || true
             if [ -n "$previous" ]; then
               echo
               echo "**Full Changelog**: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$previous...$GITHUB_REF_NAME"
@@ -59,4 +89,6 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file release-notes.md --title "$GITHUB_REF_NAME"
+        run: >
+          gh release create "$GITHUB_REF_NAME" --verify-tag --notes-file release-notes.md --title "$GITHUB_REF_NAME"
+          $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease)
