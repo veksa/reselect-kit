@@ -37,6 +37,12 @@ export interface Subscriber {
   dirty: boolean;
   /** The computation changed since the value, such as new props. */
   stale: boolean;
+  /**
+   * The walk of the tree that last woke it. Being dirty does not say its
+   * listener was called: a value computed on a state the tree was not walked
+   * to yet is dirty too, and its listener still has to hear of the next change.
+   */
+  woken: number;
   /** The watchdog found a read the tracking missed: hang at the root. */
   untrackable: boolean;
   /**
@@ -178,9 +184,14 @@ const removeChild = (node: Node, child: Node) => {
   }
 };
 
+/** Counts the walks of every engine's tree; 0 is none. */
+let walks = 0;
+
 const wake = (subscriber: Subscriber, woken: Subscriber[]) => {
-  if (!subscriber.dirty) {
-    subscriber.dirty = true;
+  subscriber.dirty = true;
+
+  if (subscriber.woken !== walks) {
+    subscriber.woken = walks;
     woken.push(subscriber);
   }
 };
@@ -272,12 +283,6 @@ export class Engine {
       this.hang(subscriber, deps, !this.flushing && !this.promoting);
       // Hung: kept, they would hold every path once more per subscriber.
       subscriber.deps = null;
-
-      // The tree was walked past the state the value was computed for, so a
-      // change in between went unseen.
-      if (state !== this.current) {
-        subscriber.dirty = true;
-      }
     }
 
     return value;
@@ -291,10 +296,6 @@ export class Engine {
     subscriber.state = state;
     subscriber.dirty = false;
     subscriber.stale = false;
-
-    if (subscriber.index !== -1 && state !== this.current) {
-      subscriber.dirty = true;
-    }
 
     return value;
   }
@@ -565,6 +566,7 @@ export class Engine {
         const woken: Subscriber[] = [];
 
         this.current = next;
+        walks++;
         this.walk(this.root, previous, next, woken);
         this.watch(next, woken);
 
@@ -649,10 +651,9 @@ export class Engine {
       // Back to the root, computed as without tracking from now on.
       subscriber.untrackable = true;
       subscriber.tracked = false;
-      subscriber.dirty = true;
       this.unhang(subscriber);
       this.hangAtRoot(subscriber);
-      woken.push(subscriber);
+      wake(subscriber, woken);
 
       if (isDev) {
         const name = subscriber.name();
@@ -694,6 +695,7 @@ export const newSubscriber = (
   state: NONE,
   dirty: false,
   stale: true,
+  woken: 0,
   untrackable: false,
   tracked: eager,
   queued: false,

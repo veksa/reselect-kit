@@ -8,7 +8,7 @@ import { useSelectors } from '../useSelectors';
 import { createSelector } from '../../core/createSelector';
 import { createCachedSelector } from '../../core/createCachedSelector';
 import { createBoundSelector } from '../../createBoundSelector';
-import { engineOf, setEagerTracking, setWatchdogSample } from '../engine';
+import { engineOf, newSubscriber, setEagerTracking, setWatchdogSample } from '../engine';
 import { createPropSelector } from '../../createPropSelector';
 
 type Item = { name: string; price: number };
@@ -420,6 +420,88 @@ describe('useSelector tracking', () => {
     expect(subscriptions.length).toBeGreaterThan(0);
     // Unsubscribing again is a no-op, and the engine took one store subscription.
     expect(subscribe.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('engine', () => {
+  test('wakes a subscriber read on a state the tree was not walked to yet', () => {
+    const store = createStore(reducer);
+    const engine = engineOf(store);
+    const subscriber = newSubscriber(
+      (state) => (state as State).items.a.price,
+      () => 'readA',
+    );
+    let readOnce = true;
+
+    // Runs before the engine's own listener: reads the subscriber on a state
+    // the engine has not walked to, as a render during a dispatch does.
+    store.subscribe(() => {
+      if (readOnce) {
+        readOnce = false;
+        engine.read(subscriber);
+      }
+    });
+
+    const listener = vi.fn();
+
+    engine.read(subscriber);
+    engine.subscribe(subscriber, listener);
+
+    // The value read there is the one rendered: nothing reads it again.
+    store.dispatch({ type: 'price', id: 'a', price: 10 });
+    listener.mockClear();
+    store.dispatch({ type: 'price', id: 'a', price: 20 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(engine.read(subscriber)).toBe(20);
+  });
+
+  test('keeps a value read on a state the tree was not walked to yet', () => {
+    const store = createStore(reducer);
+    const engine = engineOf(store);
+    // A new object on every computation: React loops if the snapshot of an
+    // unchanged state is computed again.
+    const subscriber = newSubscriber(
+      (state) => ({ price: (state as State).items.a.price }),
+      () => 'readA',
+    );
+    const reads: unknown[] = [];
+
+    store.subscribe(() => {
+      reads.push(engine.read(subscriber), engine.read(subscriber));
+    });
+
+    engine.read(subscriber);
+    engine.subscribe(subscriber, () => {});
+    store.dispatch({ type: 'other' });
+
+    expect(reads[0]).toBe(reads[1]);
+    expect(engine.read(subscriber)).toBe(reads[0]);
+  });
+
+  test('wakes a subscriber that a change reached before it subscribed', () => {
+    const store = createStore(reducer);
+    const engine = engineOf(store);
+    const keep = engine.subscribe(
+      newSubscriber(
+        () => 0,
+        () => 'other',
+      ),
+      () => {},
+    );
+    const subscriber = newSubscriber(
+      (state) => (state as State).items.a.price,
+      () => 'readA',
+    );
+    const listener = vi.fn();
+
+    engine.read(subscriber);
+    store.dispatch({ type: 'price', id: 'a', price: 10 });
+    engine.subscribe(subscriber, listener);
+
+    store.dispatch({ type: 'price', id: 'a', price: 20 });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(engine.read(subscriber)).toBe(20);
+    keep();
   });
 });
 
