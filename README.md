@@ -25,6 +25,7 @@ It has its own selector core and depends on nothing but `react` and
 - **Adapted Selectors** - Transform selector parameters to simplify composition and reuse
 - **Enhanced Structured Selectors** - Better typed alternatives to createStructuredSelector with caching support
 - **Batched Store Reads** - Read a whole group of selectors through a single store subscription with `useSelectors`
+- **Dependency tracking** - `useSelector` and `useSelectors` record which parts of the state a selector reads, and a dispatch runs only the selectors whose parts changed
 - **Key Selector Composition** - Compose key selectors into one cache key
 - **Cache lifetime** - Drop cache entries nobody has read for a while, swept by one shared timer
 - **TypeScript Support** - Full TypeScript type definitions with strict typing
@@ -80,8 +81,10 @@ and import `createSelector` and `createCachedSelector` from `reselect-kit`.
 - **The key selector is required** by `createCachedSelector`: an options object
   with neither `keySelector` nor `keySelectorCreator` throws when it is created,
   not on the first read.
-- **Hooks** subscribe through `react-redux`, so the store comes from its
-  `<Provider>`.
+- **Hooks** read the store from the `react-redux` `<Provider>`, and run a
+  selector only when a part of the state it read changed — see
+  [Dependency tracking](#dependency-tracking). Read the state only through the
+  selector's `state` argument.
 
 ### Upgrading from 1.0.x to 1.1
 
@@ -626,10 +629,38 @@ Seven `useSelector` calls in a row component mean seven store listeners, seven
 reference while every field is unchanged, so an update that touches nothing the
 row reads does not re-render it.
 
-The trade-off against separate hooks is granularity: any tracked state segment
-changing re-runs the whole batch, which for memoized selectors is a cache hit
-per field. See [Reading a Batch of Selectors in a Component](#reading-a-batch-of-selectors-in-a-component)
+The trade-off against separate hooks is granularity: a change in a part of the
+state any member read re-runs the whole batch, which for memoized selectors is
+a cache hit per field. See [Reading a Batch of Selectors in a Component](#reading-a-batch-of-selectors-in-a-component)
 for how this compares with a structured selector.
+
+#### Dependency tracking
+
+The hooks record which parts of the state each selector reads, and a dispatch
+runs only the selectors whose parts changed, instead of every selector on the
+screen. The state is immutable, so a part that kept its reference kept its
+contents: after a dispatch the kit compares the old and the new state only
+along the paths some hook read, and goes down a branch only where the
+reference changed.
+
+- **Reads are recorded through a proxy of the state** that the selector gets
+  while it is tracked. What a selector returns is unwrapped before it leaves,
+  so components and memoized results only ever see the state itself.
+- **Memoized selectors take part.** A cache entry keeps the paths it was
+  computed from and passes them on to a hook that hits it. A combiner gets the
+  raw results of its inputs, so what it computes does not change; when an
+  input returned a part of the state, the combiner runs once more on its proxy
+  to learn what it reads of it — `items[id]`, not all of `items`. A combiner
+  that iterates its input depends on it whole, and is not run twice again.
+- **Mounting costs what it did without tracking.** A hook is first computed as
+  without tracking and depends on the whole state; its reads are recorded
+  afterwards, in slices of a few milliseconds while the main thread is idle.
+- **A read the proxy cannot see** — the store read directly, or a memoizer
+  outside the kit that returns a result without reading the state — is caught
+  by a watchdog that re-reads a few selectors per dispatch on the raw state
+  (four in development, one in production). A selector found reading past the
+  tracking goes back to depending on the whole state, and in development the
+  kit names it in a console error once.
 
 ### Key Selectors
 

@@ -5,6 +5,23 @@ import type {
   SelectorResultArray,
 } from './types';
 import { isCollecting, registerSweep, SWEEP_INTERVAL, sweepClock } from './sweeper';
+import {
+  type Deps,
+  type Frame,
+  finish,
+  importDeps,
+  isProxy,
+  newFrame,
+  type Path,
+  pathOf,
+  rawOf,
+  recordPaths,
+  recordProxyWhole,
+  StateKind,
+  stateKind,
+  tracking,
+  unwrap,
+} from './tracking';
 
 /** Computes the cache key of a call from the selector's own arguments. */
 export type KeySelector<S = any> = (state: S, ...params: any[]) => any;
@@ -108,6 +125,24 @@ interface Entry {
   /** Where the entry is stored: its key-tree node, or its key from `keySelector`. */
   node: Node | null;
   key: unknown;
+  /**
+   * The parts of the state the result was computed from, recorded by the last
+   * tracked computation, and the state version of that computation. A tracked
+   * read that hits the entry passes them on instead of reading the state.
+   */
+  deps: Deps | null;
+  depsVersion: number;
+  /**
+   * What the combiner read of the parts of the state its inputs returned, at
+   * its last tracked run on the current inputs; `null` when unknown.
+   */
+  combinerPaths: readonly Path[] | null;
+  /**
+   * The combiner reads its inputs whole — it iterates them — or its reads
+   * cannot be followed, so its inputs are depended on whole without a
+   * tracked run.
+   */
+  combinerWhole: boolean;
 }
 
 /** A level of the key tree. */
@@ -163,6 +198,10 @@ const newEntry = (node: Node | null, key: unknown): Entry => ({
   readAt: 0,
   node,
   key,
+  deps: null,
+  depsVersion: 0,
+  combinerPaths: null,
+  combinerWhole: false,
 });
 
 const isObjectLike = (value: unknown): value is object =>
@@ -319,6 +358,72 @@ const sameResults = (a: unknown[], b: unknown[]) => {
   return true;
 };
 
+/**
+ * Whether the combiner's tracked run returned what its run on the raw inputs
+ * did: the same value, or arrays and plain objects of the same values a few
+ * levels down, for a combiner that builds a new one on every run.
+ */
+const sameValue = (a: unknown, b: unknown, depth: number): boolean => {
+  if (Object.is(a, b)) {
+    return true;
+  }
+
+  if (depth === 0 || typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) {
+    return false;
+  }
+
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) {
+      return false;
+    }
+
+    for (let i = 0; i < a.length; i++) {
+      if (!sameValue(a[i], b[i], depth - 1)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  const proto = Object.getPrototypeOf(a);
+
+  if ((proto !== Object.prototype && proto !== null) || Object.getPrototypeOf(b) !== proto) {
+    return false;
+  }
+
+  const keys = Object.keys(a);
+
+  if (keys.length !== Object.keys(b).length) {
+    return false;
+  }
+
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+
+    if (
+      !Object.prototype.hasOwnProperty.call(b, key) ||
+      !sameValue(
+        (a as Record<string, unknown>)[key],
+        (b as Record<string, unknown>)[key],
+        depth - 1,
+      )
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+const recordAllWhole = (proxies: unknown[], frame: Frame) => {
+  for (let i = 0; i < proxies.length; i++) {
+    if (proxies[i] !== undefined) {
+      recordProxyWhole(proxies[i], frame);
+    }
+  }
+};
+
 const sameParams = (params: unknown[], args: IArguments) => {
   if (params.length !== args.length - 1) {
     return false;
@@ -377,6 +482,10 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
   let lastState: unknown = NONE;
   let version = 0;
 
+  // Entries given dependencies at this version. They are only read by a hit
+  // at the same version, so they are let go when the state changes.
+  let withDeps: Entry[] | null = null;
+
   // Entries that can expire; only tracked with a `cacheLifetime` once the
   // garbage collector runs, so nothing holds on to them otherwise.
   const live = cacheLifetime === undefined ? null : new Set<Entry>();
@@ -422,18 +531,128 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
     }
   };
 
-  const evaluate = (entry: Entry, args: IArguments) => {
+  /**
+   * Records what the combiner reads of the parts of the state the inputs
+   * returned. It gets the raw inputs, so what it returns is what it would
+   * return untracked; then it runs again on their proxies, for the reads
+   * alone. A second run that returns something else, or throws, saw the
+   * proxies differ from the state — by comparing them, say — and the inputs
+   * are depended on whole from then on. So are those of a combiner whose
+   * second run read an input whole anyway: it iterates them, and needs no
+   * second run to tell.
+   */
+  const trackCombiner = (
+    entry: Entry,
+    frame: Frame,
+    results: unknown[],
+    proxies: unknown[],
+    result: unknown,
+  ) => {
+    if (entry.combinerWhole) {
+      recordAllWhole(proxies, frame);
+      return;
+    }
+
+    const own = newFrame();
+    const values = results.slice();
+
+    for (let i = 0; i < proxies.length; i++) {
+      if (proxies[i] !== undefined) {
+        values[i] = proxies[i];
+      }
+    }
+
+    let followed = true;
+    let proxyResult: unknown;
+
+    tracking.frame = own;
+
+    try {
+      proxyResult = unwrap(resultFunc.apply(null, values), own);
+    } catch {
+      followed = false;
+    } finally {
+      tracking.frame = frame;
+    }
+
+    const deps = followed ? finish(own) : null;
+
+    if (
+      deps === null ||
+      deps.unknown ||
+      deps.imports.length > 0 ||
+      !sameValue(proxyResult, result, 3) ||
+      readsAnInputWhole(deps, proxies)
+    ) {
+      entry.combinerWhole = true;
+      entry.combinerPaths = null;
+      recordAllWhole(proxies, frame);
+      return;
+    }
+
+    entry.combinerPaths = deps.paths;
+    recordPaths(frame, deps.paths);
+  };
+
+  const readsAnInputWhole = (deps: Deps, proxies: unknown[]) => {
+    for (let i = 0; i < proxies.length; i++) {
+      if (proxies[i] !== undefined) {
+        const path = pathOf(proxies[i]);
+
+        if (
+          deps.paths.some(
+            (read) => read.length === path.length && read.every((key, k) => key === path[k]),
+          )
+        ) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  };
+
+  /**
+   * The combiner did not run: what it read last time on these inputs still
+   * holds. Unknown when that run was not tracked — the entry was computed
+   * before its subscriber was — and then learned now, on the same inputs.
+   */
+  const reuseCombiner = (entry: Entry, frame: Frame, proxies: unknown[]) => {
+    if (entry.combinerWhole) {
+      recordAllWhole(proxies, frame);
+    } else if (entry.combinerPaths !== null) {
+      recordPaths(frame, entry.combinerPaths);
+    } else {
+      trackCombiner(entry, frame, entry.inputs as unknown[], proxies, entry.result);
+    }
+  };
+
+  const evaluate = (entry: Entry, args: IArguments, frame: Frame | null) => {
     const previous = entry.inputs;
     let results: unknown[] | null = null;
+    // Tracked: the inputs that returned parts of the state, as their proxies.
+    let proxies: unknown[] | null = null;
 
     for (let i = 0; i < inputCount; i++) {
       const input = inputs[i];
-      const value =
+      let value =
         args.length === 1
           ? input(args[0])
           : args.length === 2
             ? input(args[0], args[1])
             : input.apply(null, args as unknown as unknown[]);
+
+      // Tracked: the input read the proxy of the state, and what it returned
+      // may be a proxy, or hold some. The combiner gets the raw value; the
+      // proxy is kept to learn what the combiner reads of it.
+      if (frame !== null) {
+        if (isProxy(value)) {
+          (proxies ?? (proxies = []))[i] = value;
+          value = rawOf(value);
+        } else {
+          value = unwrap(value, frame);
+        }
+      }
 
       if (results === null) {
         if (previous !== null && previous[i] === value) {
@@ -449,6 +668,10 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
 
     if (results === null) {
       if (previous !== null) {
+        if (proxies !== null) {
+          reuseCombiner(entry, frame as Frame, proxies);
+        }
+
         return entry.result;
       }
 
@@ -460,6 +683,12 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
 
     if (keySelector === undefined && lastInputs !== null && sameResults(lastInputs, results)) {
       result = lastResult;
+
+      // Computed for another entry, whose inputs may be the same parts of the
+      // state at other paths.
+      if (proxies !== null) {
+        recordAllWhole(proxies, frame as Frame);
+      }
     } else {
       recomputations++;
       result = resultFunc.apply(null, results);
@@ -467,6 +696,13 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
       if (keySelector === undefined) {
         lastInputs = results;
         lastResult = result;
+      }
+
+      if (proxies !== null) {
+        trackCombiner(entry, frame as Frame, results, proxies, result);
+      } else {
+        // What a tracked run recorded was for other inputs.
+        entry.combinerPaths = null;
       }
     }
 
@@ -490,13 +726,61 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
     return result;
   };
 
+  /**
+   * A call made during a tracked read. The selector is memoized on the state
+   * itself, so the proxy of the whole state is swapped for it; any other
+   * argument as the state means reads the tracking cannot follow.
+   */
+  const readTracked = (frame: Frame, args: IArguments): unknown => {
+    const state = args[0];
+    const kind = stateKind(state);
+
+    if (kind === StateKind.Root) {
+      return read(rawOf(state), args, frame);
+    }
+
+    if (kind === StateKind.Part) {
+      recordProxyWhole(state, frame);
+    } else {
+      frame.unknown = true;
+    }
+
+    const untracked = Array.prototype.slice.call(args) as unknown[];
+    untracked[0] = rawOf(state);
+
+    tracking.frame = null;
+
+    try {
+      return (selector as (...all: unknown[]) => unknown).apply(null, untracked);
+    } finally {
+      tracking.frame = frame;
+    }
+  };
+
   function selector(state: unknown): unknown {
-    const args = arguments;
+    const frame = tracking.frame;
+
+    return frame === null ? read(state, arguments, null) : readTracked(frame, arguments);
+  }
+
+  /**
+   * `state` is what the selector is memoized on; the arguments are what its
+   * key and inputs are computed from, the proxy of the state in a tracked read.
+   */
+  function read(state: unknown, args: IArguments, frame: Frame | null): unknown {
     let entry: Entry;
 
     if (state !== lastState) {
       lastState = state;
       version++;
+
+      if (withDeps !== null) {
+        for (let i = 0; i < withDeps.length; i++) {
+          withDeps[i].deps = null;
+        }
+
+        withDeps = null;
+      }
     }
 
     if (keySelector === undefined) {
@@ -510,17 +794,23 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
 
       // The key holds every argument after `state`, so the same entry means the
       // same arguments.
-      if (entry.version === version) {
+      if (entry.version === version && (frame === null || entry.depsVersion === version)) {
         touch(entry);
+        if (frame !== null) importDeps(frame, entry.deps as Deps);
         return entry.result;
       }
     } else {
-      const key =
+      let key =
         args.length === 1
-          ? keyOf!(state)
+          ? keyOf!(args[0])
           : args.length === 2
-            ? keyOf!(state, args[1])
+            ? keyOf!(args[0], args[1])
             : keyOf!.apply(null, args as unknown as unknown[]);
+
+      // What the key selector read is read by this call, whichever entry it picks.
+      if (frame !== null) {
+        key = unwrap(key, frame);
+      }
 
       if (Array.isArray(key)) {
         // A composed array key is compared part by part, as one level each.
@@ -543,13 +833,41 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
       }
 
       // Calls with different arguments may share a key, so they are compared too.
-      if (entry.version === version && entry.params !== null && sameParams(entry.params, args)) {
+      if (
+        entry.version === version &&
+        entry.params !== null &&
+        sameParams(entry.params, args) &&
+        (frame === null || entry.depsVersion === version)
+      ) {
         touch(entry);
+        if (frame !== null) importDeps(frame, entry.deps as Deps);
         return entry.result;
       }
     }
 
-    const result = evaluate(entry, args);
+    let result: unknown;
+
+    if (frame === null) {
+      result = evaluate(entry, args, null);
+    } else {
+      const own = newFrame();
+
+      tracking.frame = own;
+
+      try {
+        result = evaluate(entry, args, own);
+      } finally {
+        tracking.frame = frame;
+      }
+
+      if (entry.deps === null) {
+        (withDeps ?? (withDeps = [])).push(entry);
+      }
+
+      entry.deps = finish(own);
+      entry.depsVersion = version;
+      importDeps(frame, entry.deps);
+    }
 
     entry.version = version;
     if (keySelector !== undefined) {

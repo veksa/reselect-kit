@@ -1,23 +1,19 @@
-import { shallowEqual, useSelector as useReduxSelector } from 'react-redux';
+import { shallowEqual } from 'react-redux';
 import { useRef } from 'react';
 import { unfreezeProps } from '../_helpers/unfreezeProps';
-import { selectorOptions } from './selectorOptions';
-
-/**
- * Binds the props to a selector under the selector's own name, so that what
- * react-redux reports about the selection names the selector, not the binding.
- */
-const bindSelector = (selector: Function, props: unknown) => {
-  const boundSelector = (state: unknown) => selector(state, props);
-  Object.defineProperty(boundSelector, 'name', { value: selector.name });
-  return boundSelector;
-};
+import { getSelectorName } from '../_helpers/getSelectorName';
+import { unwrap } from '../core/tracking';
+import type { Frame } from '../core/tracking';
+import { useSubscriber } from './useSubscriber';
 
 type SelectorCache = {
+  /** Whether props were passed at all: without, the selector gets `state` alone. */
+  hasProps: boolean;
   props: unknown;
   unfrozenProps: unknown;
   selector: Function;
-  boundSelector: (state: unknown) => unknown;
+  compute: (state: unknown, frame: Frame | null) => unknown;
+  name: () => string;
 };
 
 /**
@@ -33,6 +29,11 @@ type SelectorCache = {
  * that `useSelector<State, Result>(selector)` -- the call site of the former
  * plain overload -- keeps compiling without spelling the tuple out.
  *
+ * The component re-renders only when a part of the state the selector read
+ * changed and the result with it: the hook records what the selector reads,
+ * and a dispatch that leaves those parts alone does not run it. See
+ * `engine.ts`.
+ *
  * Use {@link useSelectors} to read several selectors through a single store
  * subscription.
  */
@@ -45,42 +46,47 @@ export function useSelector(selector: Function, ...params: any[]) {
   const props = params[0];
 
   // One ref cell instead of a memo-by-comparator hook, a `useMemo` and a
-  // `useCallback`: three hook slots and two dependency arrays per call site,
-  // none of which this hook needs — every transition it cares about is an
-  // explicit comparison it already performs.
+  // `useCallback`: every transition this hook cares about is an explicit
+  // comparison it already performs.
   const cacheRef = useRef<SelectorCache | null>(null);
 
   let cache = cacheRef.current;
+  let changed = false;
 
   if (cache === null) {
-    const unfrozenProps = unfreezeProps(props);
-
-    cache = cacheRef.current = {
+    const created: SelectorCache = {
+      hasProps: params.length > 0,
       props,
-      unfrozenProps,
+      unfrozenProps: unfreezeProps(props),
       selector,
-      boundSelector: bindSelector(selector, unfrozenProps),
+      // A selector read without props is called with `state` alone, so it
+      // reaches the same cache entry as a call elsewhere written that way.
+      compute: (state, frame) =>
+        unwrap(
+          created.hasProps
+            ? created.selector(state, created.unfrozenProps)
+            : created.selector(state),
+          frame,
+        ),
+      name: () => getSelectorName(created.selector as { name: string }),
     };
+
+    cache = cacheRef.current = created;
   } else {
     // A new-but-shallow-equal props object keeps the previous reference, so the
-    // bound selector stays stable across renders that changed nothing.
-    const propsChanged = !shallowEqual(props, cache.props);
-
-    if (propsChanged) {
+    // selector is not read again for renders that changed nothing.
+    if (!shallowEqual(props, cache.props) || cache.hasProps !== params.length > 0) {
+      cache.hasProps = params.length > 0;
       cache.props = props;
       cache.unfrozenProps = unfreezeProps(props);
+      changed = true;
     }
 
-    if (propsChanged || cache.selector !== selector) {
-      const { unfrozenProps } = cache;
-
+    if (cache.selector !== selector) {
       cache.selector = selector;
-      // react-redux memoizes the selection on the selector's identity, so a new
-      // identity is what makes it recompute when the state has not changed but
-      // the props or the selector have.
-      cache.boundSelector = bindSelector(selector, unfrozenProps);
+      changed = true;
     }
   }
 
-  return useReduxSelector(cache.boundSelector, selectorOptions);
+  return useSubscriber(cache.compute, cache.name, changed);
 }
