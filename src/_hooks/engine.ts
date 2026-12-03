@@ -319,9 +319,11 @@ export class Engine {
   private promote(deadline: IdleDeadline | undefined, slice = PROMOTE_SLICE) {
     const start = now();
     // Short slices even in a long idle period: input arriving meanwhile waits
-    // for the slice to end.
+    // for the slice to end. A main thread never idle still gets a slice when
+    // the callback times out.
     const hasTime = () =>
-      now() - start < slice && (deadline === undefined || deadline.timeRemaining() > 1);
+      now() - start < slice &&
+      (deadline === undefined || deadline.didTimeout || deadline.timeRemaining() > 1);
 
     // A dispatch the tree has not been walked to yet: track on the next slice.
     if (this.store.getState() !== this.current || this.flushing) {
