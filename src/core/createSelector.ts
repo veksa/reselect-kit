@@ -211,10 +211,10 @@ const findNode = (root: Node, args: IArguments): Node => {
     const arg = args[i];
 
     if (isPlainObject(arg)) {
-      let size = 0;
-      for (const key in arg) {
-        if (Object.prototype.hasOwnProperty.call(arg, key) && ++size > MAX_KEYED_PROPS) break;
-      }
+      // Every own key: symbol-keyed and non-enumerable props are read by input
+      // selectors too, so they are part of the key.
+      const keys = Reflect.ownKeys(arg);
+      const size = keys.length;
 
       if (size > MAX_KEYED_PROPS) {
         node = child(child(node, BY_REFERENCE), arg);
@@ -223,10 +223,9 @@ const findNode = (root: Node, args: IArguments): Node => {
 
       node = child(node, objectMarker(size));
 
-      for (const key in arg) {
-        if (Object.prototype.hasOwnProperty.call(arg, key)) {
-          node = child(child(node, key), arg[key]);
-        }
+      for (let k = 0; k < size; k++) {
+        const key = keys[k];
+        node = child(child(node, key), (arg as Record<PropertyKey, unknown>)[key]);
       }
     } else {
       node = child(node, arg);

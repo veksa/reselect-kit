@@ -280,6 +280,28 @@ describe('createSelector edge cases', () => {
     expect(calls).toBe(0);
   });
 
+  test('keys props by their symbol-keyed values', () => {
+    const flag = Symbol('flag');
+    const value = createSelector([(_: unknown, props: { [flag]: number }) => props[flag]], (v) => ({
+      v,
+    }));
+    const state = {};
+
+    expect(value(state, { [flag]: 1 }).v).toBe(1);
+    expect(value(state, { [flag]: 2 }).v).toBe(2);
+    expect(value(state, { [flag]: 1 }).v).toBe(1);
+  });
+
+  test('keys props by their non-enumerable values', () => {
+    const props = (hidden: number) =>
+      Object.defineProperty({}, 'hidden', { value: hidden }) as { hidden: number };
+    const value = createSelector([(_: unknown, p: { hidden: number }) => p.hidden], (v) => ({ v }));
+    const state = {};
+
+    expect(value(state, props(1)).v).toBe(1);
+    expect(value(state, props(2)).v).toBe(2);
+  });
+
   test('keeps results across alternating states', () => {
     const value = createSelector([items, itemId], (all, id) => ({ value: all[id].value }));
     const a = makeState();
