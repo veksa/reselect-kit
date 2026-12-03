@@ -534,6 +534,12 @@ export const importDeps = (frame: Frame, deps: Deps): void => {
 
 /** Calls each path of the dependencies once, imports shared between them included. */
 export const forEachPath = (deps: Deps, fn: (path: Path) => void): void => {
+  // Most dependencies import none: nothing to tell apart.
+  if (deps.imports.length === 0) {
+    deps.paths.forEach(fn);
+    return;
+  }
+
   const seen = new Set<Deps>();
 
   const visit = (current: Deps) => {

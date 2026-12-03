@@ -69,6 +69,8 @@ interface Node {
   children: Node | Map<PropertyKey, Node> | null;
   /** One subscriber on its own, as most nodes have; a set for more. */
   subscribers: Subscriber | Set<Subscriber> | null;
+  /** The check that last counted the node, so a path met twice counts once. */
+  mark: number;
 }
 
 interface Store {
@@ -188,6 +190,15 @@ const removeChild = (node: Node, child: Node) => {
 /** Counts the walks of every engine's tree; 0 is none. */
 let walks = 0;
 
+/** Counts the checks of whether a subscriber already hangs at its paths. */
+let marks = 0;
+
+const holds = (node: Node, subscriber: Subscriber): boolean => {
+  const { subscribers } = node;
+
+  return subscribers === subscriber || (subscribers instanceof Set && subscribers.has(subscriber));
+};
+
 const wake = (subscriber: Subscriber, woken: Subscriber[]) => {
   subscriber.dirty = true;
 
@@ -198,7 +209,13 @@ const wake = (subscriber: Subscriber, woken: Subscriber[]) => {
 };
 
 export class Engine {
-  private readonly root: Node = { parent: null, key: '', children: null, subscribers: null };
+  private readonly root: Node = {
+    parent: null,
+    key: '',
+    children: null,
+    subscribers: null,
+    mark: 0,
+  };
 
   /** The state the tree was last walked to. */
   private current: unknown = NONE;
@@ -459,6 +476,12 @@ export class Engine {
    * hangs at exactly the paths of its value.
    */
   private hang(subscriber: Subscriber, deps: Deps, keep: boolean) {
+    // Most computations read the paths the previous one did: the subscriber
+    // stays where it hangs, with no node taken down and put back.
+    if (!subscriber.untrackable && !deps.unknown && this.hangsAt(subscriber, deps)) {
+      return;
+    }
+
     if (!keep) {
       this.unhang(subscriber);
     }
@@ -480,6 +503,34 @@ export class Engine {
     }
   }
 
+  /** Whether the subscriber hangs at exactly these paths, and nowhere else. */
+  private hangsAt(subscriber: Subscriber, deps: Deps): boolean {
+    const mark = ++marks;
+    let count = 0;
+    let same = true;
+
+    forEachPath(deps, (path) => {
+      if (!same) {
+        return;
+      }
+
+      let node: Node | undefined = this.root;
+
+      for (let i = 0; i < path.length && node !== undefined; i++) {
+        node = childNode(node, path[i]);
+      }
+
+      if (node === undefined || !holds(node, subscriber)) {
+        same = false;
+      } else if (node.mark !== mark) {
+        node.mark = mark;
+        count++;
+      }
+    });
+
+    return same && count > 0 && count === subscriber.nodes.length;
+  }
+
   private hangAtRoot(subscriber: Subscriber) {
     this.add(subscriber, []);
   }
@@ -492,7 +543,7 @@ export class Engine {
       let child = childNode(node, key);
 
       if (child === undefined) {
-        child = { parent: node, key, children: null, subscribers: null };
+        child = { parent: node, key, children: null, subscribers: null, mark: 0 };
         addChild(node, child);
       }
 
