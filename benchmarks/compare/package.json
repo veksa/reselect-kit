@@ -1,0 +1,25 @@
+{
+  "name": "reselect-kit-bench-compare",
+  "private": true,
+  "description": "Compares reselect-kit 1.1.4 with the build of this checkout on a large store",
+  "type": "module",
+  "scripts": {
+    "kit": "cd ../.. && yarn build && yarn pack -o benchmarks/compare/reselect-kit.tgz",
+    "setup": "npm run kit && npm install --no-package-lock && node web/build.mjs",
+    "node": "node compare.mjs",
+    "web": "node web/run.mjs"
+  },
+  "dependencies": {
+    "@veksa/re-reselect": "5.1.7",
+    "@veksa/react-redux": "9.3.3",
+    "@veksa/reselect": "5.2.2",
+    "esbuild": "0.27.0",
+    "jsdom": "26.1.0",
+    "kit-v1": "npm:reselect-kit@1.1.4",
+    "kit-v2": "file:./reselect-kit.tgz",
+    "playwright-core": "1.57.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "react-redux": "9.3.1"
+  }
+}
