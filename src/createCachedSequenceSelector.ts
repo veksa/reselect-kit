@@ -11,7 +11,7 @@ import { AnySelector, MergedParams, MergedState, WithKeyParams } from './types';
  *
  * `KeyParams` defaults to those arguments, which is what an inline `keySelector`
  * gets typed from. A `keySelector` that reads props of its own — keying a group
- * of bound selectors by `accountId`, say, where no member declares it — sets it
+ * of bound selectors by `userId`, say, where no member declares it — sets it
  * instead, and those props join the group's own on the resulting selector.
  */
 export function createCachedSequenceSelector<Selectors extends readonly AnySelector[]>(
