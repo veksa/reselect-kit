@@ -11,6 +11,18 @@ interface Cell {
 
 const NONE: unique symbol = Symbol('none');
 
+const isDev = process.env.NODE_ENV !== 'production';
+
+/**
+ * The stack of the hook's call without its first line, for the watchdog's
+ * report. Taken once per mounted hook, and only in development.
+ */
+const callSite = (): string | undefined => {
+  const { stack } = new Error();
+
+  return stack === undefined ? undefined : stack.split('\n').slice(1).join('\n');
+};
+
 /**
  * Reads the store through its engine: React re-renders the component when the
  * engine wakes the subscriber and its value changed.
@@ -40,7 +52,7 @@ export const useSubscriber = (
 
   if (cell === null) {
     cell = cellRef.current = {
-      subscriber: newSubscriber(compute, name),
+      subscriber: newSubscriber(compute, name, isDev ? callSite() : undefined),
       engine,
       serverState: NONE,
       serverValue: undefined,

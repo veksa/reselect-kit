@@ -31,6 +31,12 @@ export interface Subscriber {
   compute: (state: unknown, frame: Frame | null) => unknown;
   /** The selector, for what the watchdog reports. */
   name: () => string;
+  /**
+   * In development, the stack where the hook created the subscriber: the
+   * watchdog names the component's call, since a selector built inline has
+   * no name of its own.
+   */
+  origin: string | undefined;
   value: unknown;
   /** The state the value was computed for. */
   state: unknown;
@@ -142,7 +148,40 @@ const childOf = (value: unknown, key: PropertyKey): unknown =>
     ? (value as Record<PropertyKey, unknown>)[key]
     : undefined;
 
+/** The watchdog reports each call site once; without one, each selector name. */
 const reported = new Set<string>();
+
+/**
+ * Where two values first differ, as a path such as `.rows[2].title`, looking
+ * `depth` levels down; an empty path when the values themselves differ.
+ */
+const differenceAt = (a: unknown, b: unknown, depth: number): string => {
+  if (
+    depth === 0 ||
+    typeof a !== 'object' ||
+    typeof b !== 'object' ||
+    a === null ||
+    b === null ||
+    Array.isArray(a) !== Array.isArray(b)
+  ) {
+    return '';
+  }
+
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+
+  for (const key of keys) {
+    const x = (a as Record<string, unknown>)[key];
+    const y = (b as Record<string, unknown>)[key];
+
+    if (!sameValue(x, y, depth - 1)) {
+      const step = Array.isArray(a) ? `[${key}]` : `.${key}`;
+
+      return step + differenceAt(x, y, depth - 1);
+    }
+  }
+
+  return '';
+};
 
 const childNode = (node: Node, key: PropertyKey): Node | undefined => {
   const { children } = node;
@@ -712,13 +751,20 @@ export class Engine {
 
       if (isDev) {
         const name = subscriber.name();
+        const { origin } = subscriber;
+        const key = origin ?? name;
 
-        if (!reported.has(name)) {
-          reported.add(name);
+        if (!reported.has(key)) {
+          reported.add(key);
+
+          const path = differenceAt(subscriber.value, value, 8);
+
           console.error(
             `reselect-kit: the selector ${name} read a part of the state its tracking missed, ` +
               'so it is read again on every change. Read the state only through the ' +
-              'state argument, and memoize with the selectors of the kit.',
+              'state argument, and memoize with the selectors of the kit.' +
+              `\nIts value changed ${path === '' ? 'as a whole' : `at ${path}`} with no tracked part of the state changed.` +
+              (origin === undefined ? '' : `\nThe hook was called at:\n${origin}`),
           );
         }
       }
@@ -743,9 +789,11 @@ export const engineOf = (store: Store): Engine => {
 export const newSubscriber = (
   compute: Subscriber['compute'],
   name: Subscriber['name'],
+  origin?: string,
 ): Subscriber => ({
   compute,
   name,
+  origin,
   value: undefined,
   state: NONE,
   dirty: false,

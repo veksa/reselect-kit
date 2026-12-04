@@ -661,7 +661,9 @@ reference changed.
   (four in development, one in production). A result with the same content
   counts as the same, such as an object rebuilt after its cache entry expired.
   A selector found reading past the tracking goes back to depending on the whole state, and in development the
-  kit names it in a console error once.
+  kit reports it in a console error once per hook call site: the selector's name, the path where its value
+  changed (`.rows[2].title`) and the stack of the component's call, so an anonymous inline selector can be
+  found too.
 
 ### Key Selectors
 

@@ -373,6 +373,52 @@ describe('useSelector tracking', () => {
     expect(last(view.values)).toBe('2');
   });
 
+  test('reports where the hook was called and where the value changed, once per call site', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    setWatchdogSample(4);
+    const { store, mount, dispatch } = setup();
+
+    // Two anonymous selectors, each in a component of its own: both have the
+    // same name, and each is reported.
+    const values: unknown[] = [];
+    // One object per count, so a second read gives the same value and the
+    // watchdog does not take it for a selector returning a new one every call.
+    const rows = new Map<number, { row: { count: number } }>();
+    const rowOf = (count: number) => {
+      let row = rows.get(count);
+
+      if (row === undefined) {
+        row = { row: { count } };
+        rows.set(count, row);
+      }
+
+      return row;
+    };
+    const First = () => {
+      values.push(useSelector((s: State) => rowOf(s.filter.length + store.getState().other)));
+      return null;
+    };
+    const Second = () => {
+      values.push(useSelector((s: State) => s.filter + store.getState().other));
+      return null;
+    };
+
+    mount(createElement(Fragment, null, createElement(First), createElement(Second)));
+    dispatch({ type: 'other' });
+
+    const reports = error.mock.calls
+      .map(([message]) => String(message))
+      .filter((message) => message.includes('tracking missed'));
+
+    expect(reports).toHaveLength(2);
+    expect(reports[0]).toContain('at .row.count');
+    expect(reports[1]).toContain('as a whole');
+    reports.forEach((report) => {
+      expect(report).toContain('The hook was called at:');
+      expect(report).toContain('tracking.test.ts');
+    });
+  });
+
   test('leaves a selector whose cache dropped its entry where it hangs', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     setWatchdogSample(4);
