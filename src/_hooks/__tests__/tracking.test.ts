@@ -641,6 +641,47 @@ describe('tracking once idle', () => {
     expect(readA).not.toHaveBeenCalled();
     expect(view.values).toEqual([1]);
   });
+
+  test('waits for a deferred notification instead of asking for slices back to back', () => {
+    setEagerTracking(false);
+    vi.useFakeTimers();
+
+    try {
+      // Listeners told only when `notify` runs, as with a store that notifies
+      // on the next animation frame.
+      const base = createStore(reducer);
+      const listeners = new Set<() => void>();
+      const store = {
+        ...base,
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => void listeners.delete(listener);
+        },
+      };
+      const notify = () => listeners.forEach((listener) => listener());
+      const readA = vi.fn((s: State) => s.items.a.price);
+      const view = probe(readA);
+
+      render(createElement(StoreProvider, { store }, view.element));
+      base.dispatch({ type: 'other' });
+
+      // The slice finds the store ahead of the tree and asks for no other one.
+      act(() => void vi.advanceTimersToNextTimer());
+      expect(vi.getTimerCount()).toBe(0);
+
+      // The walk schedules the slice that tracks the subscriber.
+      act(notify);
+      expect(vi.getTimerCount()).toBe(1);
+      act(() => void vi.runAllTimers());
+      readA.mockClear();
+
+      base.dispatch({ type: 'filter', value: 'x' });
+      act(notify);
+      expect(readA).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('useSelectors tracking', () => {

@@ -383,9 +383,18 @@ export class Engine {
       now() - start < slice &&
       (deadline === undefined || deadline.didTimeout || deadline.timeRemaining() > 1);
 
-    // A dispatch the tree has not been walked to yet: track on the next slice.
+    // A dispatch the tree has not been walked to yet: track once it is. The
+    // flush that walks it asks for the next slice. Asking for one here instead
+    // spins wherever idle callbacks run back to back: React Native runs them in
+    // one turn of its event loop, so a store that notifies on the next frame
+    // never gets that frame, and neither does any timer.
     if (this.store.getState() !== this.current || this.flushing) {
-      this.schedule();
+      if (this.unsubscribe === null) {
+        // Nobody subscribed any more, so no flush is coming: nothing to track.
+        this.queue = [];
+        this.head = 0;
+      }
+
       return;
     }
 
@@ -669,6 +678,11 @@ export class Engine {
       }
     } finally {
       this.flushing = false;
+    }
+
+    // Tracking that waited for this walk (see `promote`).
+    if (this.head < this.queue.length) {
+      this.schedule();
     }
   }
 
