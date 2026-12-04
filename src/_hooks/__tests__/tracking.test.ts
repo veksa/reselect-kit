@@ -447,6 +447,37 @@ describe('useSelector tracking', () => {
     expect(last(b.values)).toEqual({ price: 2 });
   });
 
+  test('leaves a deep value whose cache dropped its entry where it hangs', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    setWatchdogSample(4);
+    initGarbageCollector();
+    const { mount, dispatch } = setup();
+
+    // A list grouped the way a screen shows it: rows deeper than the few levels
+    // two runs of a function building a new value are compared to.
+    const selectGroups = createSelector(
+      [(s: State) => s.items, (s: State) => s.order],
+      (items, order) => ({
+        groups: [{ title: 'all', rows: order.map((id) => ({ id, item: { ...items[id] } })) }],
+      }),
+      { cacheLifetime: SWEEP_INTERVAL },
+    );
+    const view = probe(selectGroups);
+
+    mount(view.element);
+    runSweeps();
+    runSweeps();
+    runSweeps();
+    dispatch({ type: 'other' });
+
+    expect(error).not.toHaveBeenCalled();
+
+    dispatch({ type: 'price', id: 'a', price: 10 });
+    expect(
+      (last(view.values) as { groups: { rows: { item: Item }[] }[] }).groups[0].rows[0].item.price,
+    ).toBe(10);
+  });
+
   test('follows new props to the parts they read', () => {
     const { store, mount, dispatch } = setup();
     const select = vi.fn((s: State, props: { id: string }) => s.items[props.id].price);

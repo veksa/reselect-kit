@@ -1,4 +1,5 @@
 import { sameValue } from '../_helpers/sameValue';
+import { sweepClock } from '../core/sweeper';
 import {
   type Deps,
   type Frame,
@@ -52,6 +53,8 @@ export interface Subscriber {
   woken: number;
   /** The watchdog found a read the tracking missed: hang at the root. */
   untrackable: boolean;
+  /** The sweep clock when `value` was computed; a sweep since may have dropped the entries it came from. */
+  computedAt: number;
   /**
    * Its reads are tracked. Until then it is computed as without tracking and
    * hangs at the root; it is moved to its paths when the main thread is idle.
@@ -97,6 +100,13 @@ let watchdogSample = isDev ? 4 : 1;
 
 /** How long a slice of tracking runs at most, in ms. */
 const PROMOTE_SLICE = 5;
+
+/**
+ * How deep the watchdog compares a value computed before the last sweep: the
+ * entries it came from may be gone, and a value built again is new all the way
+ * down to its rows.
+ */
+const SWEPT_DEPTH = 16;
 
 const now = () => performance.now();
 
@@ -331,6 +341,7 @@ export class Engine {
     const deps = finish(frame);
 
     subscriber.value = value;
+    subscriber.computedAt = sweepClock();
     subscriber.deps = deps;
     subscriber.state = state;
     subscriber.dirty = false;
@@ -350,6 +361,7 @@ export class Engine {
     const value = subscriber.compute(state, null);
 
     subscriber.value = value;
+    subscriber.computedAt = sweepClock();
     subscriber.state = state;
     subscriber.dirty = false;
     subscriber.stale = false;
@@ -748,7 +760,11 @@ export class Engine {
       // The same content counts as the same value: a memoized selector whose
       // cache dropped its entry builds an equal object again, and what the
       // component shows still holds.
-      if (sameValue(value, subscriber.value, 3)) {
+      // After a sweep the whole value may have been built again, rows and all,
+      // so it is compared as deep as a screen's list goes.
+      const depth = subscriber.computedAt === sweepClock() ? 3 : SWEPT_DEPTH;
+
+      if (sameValue(value, subscriber.value, depth)) {
         continue;
       }
 
@@ -814,6 +830,7 @@ export const newSubscriber = (
   stale: true,
   woken: 0,
   untrackable: false,
+  computedAt: 0,
   tracked: eager,
   queued: false,
   listener: null,
