@@ -70,6 +70,14 @@ const reducer: Reducer<State, Action, State | undefined> = (state = initial(), a
   }
 };
 
+/** A number the way a decimal library keeps it: digits and an exponent. */
+class Money {
+  constructor(
+    public readonly c: number[],
+    public readonly e: number,
+  ) {}
+}
+
 /** The last value a probe rendered. */
 const last = <T>(values: T[]): T => values[values.length - 1];
 
@@ -249,6 +257,24 @@ describe('useSelector tracking', () => {
     expect(b.values).toEqual([2]);
     // The run on the raw inputs and the run that records what it reads.
     expect(combiner).toHaveBeenCalledTimes(2);
+  });
+
+  test('follows what a combiner building a class instance reads', () => {
+    const { mount, dispatch } = setup();
+    const combiner = vi.fn((items: State['items']) => new Money([items.a.price], 0));
+    const selectMoney = createSelector([(s: State) => s.items], combiner);
+    const view = probe(selectMoney);
+
+    mount(view.element);
+    combiner.mockClear();
+
+    // The combiner read `items.a` alone, though it returns a new object each run.
+    dispatch({ type: 'price', id: 'b', price: 20 });
+
+    expect(combiner).not.toHaveBeenCalled();
+
+    dispatch({ type: 'price', id: 'a', price: 10 });
+    expect(last(view.values)).toEqual(new Money([10], 0));
   });
 
   test('keeps comparisons of parts of the state working in a combiner', () => {
@@ -432,10 +458,23 @@ describe('useSelector tracking', () => {
       (item) => ({ price: item.price }),
       { keySelector: (_: State, props: { id: string }) => props.id, cacheLifetime: SWEEP_INTERVAL },
     );
-    const a = probe(selectRow, { id: 'a' });
-    const b = probe(selectRow, { id: 'b' });
+    // Each test of the watchdog renders a component of its own: its report is
+    // made once per call site, and one made in an earlier test would go unseen.
+    const a = { values: [] as unknown[] };
+    const b = { values: [] as unknown[] };
+    const Row = ({ id, values }: { id: string; values: unknown[] }) => {
+      values.push(useSelector(selectRow, { id }));
+      return null;
+    };
 
-    mount(createElement(Fragment, null, a.element, b.element));
+    mount(
+      createElement(
+        Fragment,
+        null,
+        createElement(Row, { id: 'a', values: a.values }),
+        createElement(Row, { id: 'b', values: b.values }),
+      ),
+    );
     runSweeps();
     runSweeps();
     runSweeps();
@@ -462,9 +501,13 @@ describe('useSelector tracking', () => {
       }),
       { cacheLifetime: SWEEP_INTERVAL },
     );
-    const view = probe(selectGroups);
+    const view = { values: [] as unknown[] };
+    const Groups = () => {
+      view.values.push(useSelector(selectGroups));
+      return null;
+    };
 
-    mount(view.element);
+    mount(createElement(Groups));
     runSweeps();
     runSweeps();
     runSweeps();
@@ -476,6 +519,37 @@ describe('useSelector tracking', () => {
     expect(
       (last(view.values) as { groups: { rows: { item: Item }[] }[] }).groups[0].rows[0].item.price,
     ).toBe(10);
+  });
+
+  test('leaves a class instance whose cache dropped its entry where it hangs', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    setWatchdogSample(4);
+    initGarbageCollector();
+    const { mount, dispatch } = setup();
+
+    // Money the way a decimal library keeps it: built again after a sweep, an
+    // equal number in a new object.
+    const selectEquity = createSelector(
+      [(s: State) => s.items.a.price],
+      (price) => ({ equity: new Money([price], 0) }),
+      { cacheLifetime: SWEEP_INTERVAL },
+    );
+    const view = { values: [] as unknown[] };
+    const Equity = () => {
+      view.values.push(useSelector(selectEquity));
+      return null;
+    };
+
+    mount(createElement(Equity));
+    runSweeps();
+    runSweeps();
+    runSweeps();
+    dispatch({ type: 'other' });
+
+    expect(error).not.toHaveBeenCalled();
+
+    dispatch({ type: 'price', id: 'a', price: 10 });
+    expect(last(view.values)).toEqual({ equity: new Money([10], 0) });
   });
 
   test('follows new props to the parts they read', () => {
