@@ -3,10 +3,11 @@
  *
  * One timer sweeps all registered caches every {@link SWEEP_INTERVAL}. Reads
  * stamp their entries with a coarse clock that only moves on a sweep, so a
- * cache hit reads a number instead of calling `Date.now()`. An entry is
- * dropped by the first sweep after which it is certain to have gone unread
- * for its whole lifetime: it lives at least that long, and at most two
- * intervals longer.
+ * cache hit reads a number instead of calling `Date.now()`. A read is
+ * stamped with the time of the sweep before it, so an entry is dropped by
+ * the first sweep after which it is certain to have gone unread for its
+ * whole lifetime: that is the lifetime rounded up to whole intervals after
+ * the read, or up to one interval later.
  */
 
 /** A cache's sweep: drops what has expired and returns whether anything is left. */

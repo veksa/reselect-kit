@@ -127,6 +127,98 @@ describe('createSelector', () => {
     expect(sum.recomputations()).toBe(3);
   });
 
+  describe('without resultEqualityCheck', () => {
+    /** A decimal number the way such libraries keep one: sign, exponent, digits. */
+    class Decimal {
+      constructor(
+        public readonly s: number,
+        public readonly e: number,
+        public readonly c: number[],
+      ) {}
+    }
+
+    class Money {
+      constructor(
+        public readonly amount: Decimal,
+        public readonly currency: string,
+      ) {}
+    }
+
+    const value = (state: State) => state.items[1].value;
+    const withValue = (state: State, next: number): State => ({
+      ...state,
+      items: { ...state.items, 1: { value: next } },
+    });
+
+    test('keeps an instance of a class with the same fields', () => {
+      // 10 and -10 hold the same digits, so only the sign tells them apart.
+      const price = createSelector([value], (v) => new Decimal(Math.sign(v), 1, [1]));
+      const state = makeState();
+      const first = price(state);
+
+      expect(price(withValue(state, 11))).toBe(first);
+      expect(price(withValue(state, -10))).not.toBe(first);
+      expect(price.recomputations()).toBe(3);
+    });
+
+    test('compares instances nested in fields', () => {
+      const money = createSelector(
+        [value, (state: State) => state.other],
+        (v, other) => new Money(new Decimal(1, 1, [v > 0 ? 1 : 2]), other > 0 ? 'EUR' : 'USD'),
+      );
+      const state = makeState();
+      const first = money(state);
+
+      expect(money(withValue(state, 11))).toBe(first);
+      expect(money({ ...withValue(state, 11), other: 1 })).not.toBe(first);
+      expect(money(withValue(state, -1))).not.toBe(first);
+    });
+
+    test('keeps a date of the same time', () => {
+      const date = createSelector([value], (v) => new Date(Math.floor(v / 100)));
+      const state = makeState();
+      const first = date(state);
+
+      expect(date(withValue(state, 11))).toBe(first);
+      expect(date(withValue(state, 1000))).not.toBe(first);
+    });
+
+    test('compares plain objects, arrays and fieldless instances by reference', () => {
+      const object = createSelector([value], () => ({ a: 1 }));
+      const array = createSelector([value], () => [1]);
+      const map = createSelector([value], () => new Map([[1, 1]]));
+      const state = makeState();
+      const next = withValue(state, 11);
+
+      expect(object(next)).not.toBe(object(state));
+      expect(array(next)).not.toBe(array(state));
+      expect(map(next)).not.toBe(map(state));
+    });
+
+    test('tells apart instances by symbol and non-enumerable fields', () => {
+      const tag = Symbol('tag');
+      const tagged = createSelector([value], (v) => {
+        const decimal = new Decimal(1, 1, [1]);
+        Object.defineProperty(decimal, 'scale', { value: v });
+        return Object.assign(decimal, { [tag]: v > 10 });
+      });
+      const state = makeState();
+      const first = tagged(state);
+
+      expect(tagged(withValue(state, 10))).toBe(first);
+      expect(tagged(withValue(state, 11))).not.toBe(first);
+    });
+
+    test('compares by reference when given Object.is', () => {
+      const price = createSelector([value], () => new Decimal(1, 1, [1]), {
+        resultEqualityCheck: Object.is,
+      });
+      const state = makeState();
+
+      expect(price(withValue(state, 11))).not.toBe(price(state));
+    });
+  });
+
   test('shares an entry between calls with the same key', () => {
     const value = createSelector([items, itemId], (all, id) => all[id].value, {
       keySelector: () => 'one',

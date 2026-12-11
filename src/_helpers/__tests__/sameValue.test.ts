@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { sameValue } from '../sameValue';
+import { sameValue, sameValueObject } from '../sameValue';
 
 /** A decimal number the way such libraries keep one: sign, exponent, digits. */
 class Decimal {
@@ -58,8 +58,46 @@ describe('sameValue', () => {
     expect(sameValue(new Hidden(1), new Hidden(2), 3)).toBe(false);
   });
 
+  test('compares symbol and non-enumerable fields', () => {
+    const tag = Symbol('tag');
+    const hidden = (value: number) => Object.defineProperty({}, 'hidden', { value });
+
+    expect(sameValue({ [tag]: 1 }, { [tag]: 1 }, 2)).toBe(true);
+    expect(sameValue({ [tag]: 1 }, { [tag]: 2 }, 2)).toBe(false);
+    expect(sameValue({ [tag]: 1 }, {}, 2)).toBe(false);
+    expect(sameValue(hidden(1), hidden(1), 2)).toBe(true);
+    expect(sameValue(hidden(1), hidden(2), 2)).toBe(false);
+  });
+
   test('stops at the depth it is given', () => {
     expect(sameValue(new Decimal(1, 2, [1]), new Decimal(1, 2, [1]), 1)).toBe(false);
     expect(sameValue(new Decimal(1, 2, [1]), new Decimal(1, 2, [1]), 2)).toBe(true);
+  });
+
+  describe('sameValueObject', () => {
+    test('compares instances of one class by their fields', () => {
+      expect(sameValueObject(new Decimal(1, 2, [1, 5]), new Decimal(1, 2, [1, 5]))).toBe(true);
+      expect(sameValueObject(new Decimal(1, 2, [1, 5]), new Decimal(1, 2, [1, 6]))).toBe(false);
+      expect(sameValueObject(new Decimal(1, 2, [1]), new Price(1, 2, [1]))).toBe(false);
+      expect(sameValueObject(new Date(5), new Date(5))).toBe(true);
+    });
+
+    test('compares plain objects, arrays and fieldless instances by reference', () => {
+      const object = { a: 1 };
+
+      expect(sameValueObject({ a: 1 }, { a: 1 })).toBe(false);
+      expect(sameValueObject(Object.assign(Object.create(null), { a: 1 }), { a: 1 })).toBe(false);
+      expect(sameValueObject([1], [1])).toBe(false);
+      expect(sameValueObject(new Hidden(1), new Hidden(1))).toBe(false);
+      expect(sameValueObject(object, object)).toBe(true);
+    });
+
+    test('compares primitives and null as Object.is does', () => {
+      expect(sameValueObject(1, 1)).toBe(true);
+      expect(sameValueObject(NaN, NaN)).toBe(true);
+      expect(sameValueObject(1, 2)).toBe(false);
+      expect(sameValueObject(null, null)).toBe(true);
+      expect(sameValueObject(new Decimal(1, 1, [1]), null)).toBe(false);
+    });
   });
 });

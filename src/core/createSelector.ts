@@ -4,7 +4,7 @@ import type {
   SelectorArray,
   SelectorResultArray,
 } from './types';
-import { sameValue } from '../_helpers/sameValue';
+import { sameValue, sameValueObject } from '../_helpers/sameValue';
 import { isCollecting, registerSweep, SWEEP_INTERVAL, sweepClock } from './sweeper';
 import {
   type Deps,
@@ -47,14 +47,19 @@ export interface CreateSelectorOptions<Result = any, State = any> {
   /**
    * Compares a newly computed result with the previous one of the same entry;
    * when it reports them equal, the previous result is returned instead, so
-   * its reference is kept.
+   * its reference is kept. Without it, two instances of one class with the
+   * same fields (a decimal number, a date) are equal, and anything else only
+   * when it is the same; pass `Object.is` to compare instances by reference
+   * too.
    */
   resultEqualityCheck?: EqualityFn<Result>;
   /**
-   * Drops entries not read for this many milliseconds. Entries are swept by
-   * the garbage collector started with `initGarbageCollector()`, so an entry
-   * lives up to one sweep interval longer. Without it entries are kept for
-   * the lifetime of the selector.
+   * Drops entries not read for this many milliseconds. Entries are swept every
+   * 10 seconds by the garbage collector started with `initGarbageCollector()`,
+   * so the lifetime is rounded up to whole sweeps: an entry goes that long
+   * after its last read, or up to one sweep later. With 10000 it goes 10 to 20
+   * seconds after its last read. Without it entries are kept for the lifetime
+   * of the selector.
    */
   cacheLifetime?: number;
 }
@@ -388,7 +393,8 @@ const sameParams = (params: unknown[], args: IArguments) => {
  * its result again when they are unchanged. Otherwise it runs the input
  * selectors and recomputes only if one of their results changed. A recomputed
  * result that `resultEqualityCheck` finds equal to the previous one is
- * replaced by it.
+ * replaced by it; without one, an instance of a class with the same fields as
+ * the previous one is.
  */
 export function createSelector<InputSelectors extends SelectorArray, Result>(
   inputSelectors: [...InputSelectors],
@@ -401,7 +407,11 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
     );
   }
 
-  const { keySelector, resultEqualityCheck, cacheLifetime } = options;
+  const { keySelector, cacheLifetime } = options;
+  const resultEqualityCheck = (options.resultEqualityCheck ?? sameValueObject) as (
+    previous: unknown,
+    next: unknown,
+  ) => boolean;
   const keyOf = keySelector as ((...args: unknown[]) => unknown) | undefined;
   const inputs = inputSelectors as unknown as ((...args: unknown[]) => unknown)[];
   const resultFunc = combiner as unknown as (...args: unknown[]) => unknown;
@@ -652,11 +662,7 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
 
     entry.inputs = results;
 
-    if (
-      previous !== null &&
-      resultEqualityCheck !== undefined &&
-      resultEqualityCheck(entry.result as Result, result as Result)
-    ) {
+    if (previous !== null && resultEqualityCheck(entry.result, result)) {
       // Entries sharing these inputs get the reference this one keeps.
       if (keySelector === undefined) {
         lastResult = entry.result;

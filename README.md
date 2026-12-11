@@ -59,7 +59,9 @@ and import `createSelector` and `createCachedSelector` from `reselect-kit`.
 - **Options.** `createSelector` takes `{ keySelector, resultEqualityCheck, cacheLifetime }`.
   `memoize`, `argsMemoize`, `memoizeOptions` and friends are gone: every cache
   entry keeps its last result, and `resultEqualityCheck` decides whether a new
-  result replaces it.
+  result replaces it. Without one, a new instance of a class with the same
+  fields as the last result (a decimal number, a date) does not replace it, so
+  the decimal equality configured for 1.x is no longer needed.
 - **Cache objects are gone.** `TreeCache`, `IntervalMapCache`, `cacheObject` and
   `selectorCreator` are removed. Use `cacheLifetime` (milliseconds) to drop
   entries nobody reads, and start the sweeper once with `initGarbageCollector()`.
@@ -346,6 +348,16 @@ props computes once for every caller, as a single memoized selector does.
 Entries are kept for the lifetime of the selector unless `cacheLifetime` is
 set, so give one to selectors read with many different props.
 
+A recomputed result equal to the previous one by `resultEqualityCheck` is
+dropped and the previous one returned, so selectors and components reading it
+see no change. Without the option, two instances of one class with the same
+own fields, symbol and non-enumerable ones included, compared a few levels
+down, are equal: two equal numbers of a decimal library built apart (`Big`,
+`Decimal`), two dates of the same time. Plain objects and arrays are compared
+by reference, as are maps, sets, typed arrays and instances with no fields of
+their own. Pass `resultEqualityCheck: Object.is` for a class that keeps part
+of its state in private fields or closures beside its public fields.
+
 | Option                | What it does                                                                                          |
 | --------------------- | ----------------------------------------------------------------------------------------------------- |
 | `keySelector`         | `(state, ...params) => key`: the key is the whole cache key, and calls with equal keys share an entry |
@@ -374,8 +386,9 @@ initGarbageCollector();
 ```
 
 Starts the one timer that sweeps every selector created with `cacheLifetime`,
-every 10 seconds. An entry lives at least its lifetime and at most two
-intervals longer; reading it refreshes it. Without the collector nothing
+every 10 seconds. An entry is dropped its lifetime, rounded up to whole 10
+seconds, after its last read, or up to 10 seconds later: with 10000 that is
+10 to 20 seconds. Reading it refreshes it. Without the collector nothing
 expires. Calling it more than once does nothing, and the timer never keeps a
 Node process alive.
 

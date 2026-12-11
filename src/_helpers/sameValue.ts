@@ -58,7 +58,9 @@ export const sameValue = (a: unknown, b: unknown, depth: number): boolean => {
     }
   }
 
-  const keys = Object.keys(a);
+  // Symbol and non-enumerable fields too: what a class keeps there is part of
+  // its value as much as the rest.
+  const keys = Reflect.ownKeys(a);
 
   // Fields alone say nothing of an instance without any: its content is
   // elsewhere, private fields or a closure.
@@ -66,7 +68,7 @@ export const sameValue = (a: unknown, b: unknown, depth: number): boolean => {
     return false;
   }
 
-  if (keys.length !== Object.keys(b).length) {
+  if (keys.length !== Reflect.ownKeys(b).length) {
     return false;
   }
 
@@ -76,8 +78,8 @@ export const sameValue = (a: unknown, b: unknown, depth: number): boolean => {
     if (
       !Object.prototype.hasOwnProperty.call(b, key) ||
       !sameValue(
-        (a as Record<string, unknown>)[key],
-        (b as Record<string, unknown>)[key],
+        (a as Record<PropertyKey, unknown>)[key],
+        (b as Record<PropertyKey, unknown>)[key],
         depth - 1,
       )
     ) {
@@ -86,4 +88,31 @@ export const sameValue = (a: unknown, b: unknown, depth: number): boolean => {
   }
 
   return true;
+};
+
+/**
+ * The result equality a selector uses when given none: two instances of one
+ * class with the same fields, such as two equal numbers of a decimal library
+ * or two dates of the same time, are the same value, and the previous one is
+ * kept. Fields are compared a few levels down, beyond which they differ.
+ * Plain objects and arrays, which a combiner builds anew as collections rather
+ * than values, are compared by reference, as is a class that keeps its content
+ * out of its fields; see {@link sameValue}. Anything is equal to itself.
+ */
+export const sameValueObject = (a: unknown, b: unknown): boolean => {
+  if (Object.is(a, b)) {
+    return true;
+  }
+
+  if (typeof a !== 'object' || a === null || Array.isArray(a)) {
+    return false;
+  }
+
+  const proto: unknown = Object.getPrototypeOf(a);
+
+  if (proto === Object.prototype || proto === null) {
+    return false;
+  }
+
+  return sameValue(a, b, 4);
 };
