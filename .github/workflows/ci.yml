@@ -46,6 +46,9 @@ jobs:
       - name: Type-check sources
         run: yarn compile
 
+      - name: Check the structure
+        run: npx shallowlint --format github
+
       - name: Run tests
         run: yarn test
 

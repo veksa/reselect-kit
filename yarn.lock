@@ -1122,6 +1122,48 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@veksa/shallowlint-darwin-arm64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "@veksa/shallowlint-darwin-arm64@npm:0.5.0"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@veksa/shallowlint-darwin-x64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "@veksa/shallowlint-darwin-x64@npm:0.5.0"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@veksa/shallowlint-linux-arm64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "@veksa/shallowlint-linux-arm64@npm:0.5.0"
+  conditions: os=linux & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@veksa/shallowlint-linux-x64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "@veksa/shallowlint-linux-x64@npm:0.5.0"
+  conditions: os=linux & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@veksa/shallowlint-win32-arm64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "@veksa/shallowlint-win32-arm64@npm:0.5.0"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@veksa/shallowlint-win32-x64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "@veksa/shallowlint-win32-x64@npm:0.5.0"
+  conditions: os=win32 & cpu=x64
+  languageName: node
+  linkType: hard
+
 "@vitest/coverage-v8@npm:^4.1.10":
   version: 4.1.10
   resolution: "@vitest/coverage-v8@npm:4.1.10"
@@ -3181,6 +3223,7 @@ __metadata:
     react-redux: "npm:^9.3.1"
     redux: "npm:5.0.1"
     rimraf: "npm:^6.0.1"
+    shallowlint: "npm:^0.5.0"
     ts-node: "npm:^10.9.2"
     tsdown: "npm:^0.22.14"
     tslib: "npm:^2.8.1"
@@ -3410,6 +3453,35 @@ __metadata:
   bin:
     semver: bin/semver.js
   checksum: 10/36b1fbe1a2b6f873559cd57b238f1094a053dbfd997ceeb8757d79d1d2089c56d1321b9f1069ce263dc64cfa922fa1d2ad566b39426fe1ac6c723c1487589e10
+  languageName: node
+  linkType: hard
+
+"shallowlint@npm:^0.5.0":
+  version: 0.5.0
+  resolution: "shallowlint@npm:0.5.0"
+  dependencies:
+    "@veksa/shallowlint-darwin-arm64": "npm:0.5.0"
+    "@veksa/shallowlint-darwin-x64": "npm:0.5.0"
+    "@veksa/shallowlint-linux-arm64": "npm:0.5.0"
+    "@veksa/shallowlint-linux-x64": "npm:0.5.0"
+    "@veksa/shallowlint-win32-arm64": "npm:0.5.0"
+    "@veksa/shallowlint-win32-x64": "npm:0.5.0"
+  dependenciesMeta:
+    "@veksa/shallowlint-darwin-arm64":
+      optional: true
+    "@veksa/shallowlint-darwin-x64":
+      optional: true
+    "@veksa/shallowlint-linux-arm64":
+      optional: true
+    "@veksa/shallowlint-linux-x64":
+      optional: true
+    "@veksa/shallowlint-win32-arm64":
+      optional: true
+    "@veksa/shallowlint-win32-x64":
+      optional: true
+  bin:
+    shallowlint: npm/shallowlint.js
+  checksum: 10/6d1920114c9d60e1b04654f57514d81880fd7a30e243c12ab1486560ef4d44a5bc909d7a5c02bdcee932694a1d6c7a930489af2589040330425110116edf6582
   languageName: node
   linkType: hard
 
