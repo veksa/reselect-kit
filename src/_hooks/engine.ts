@@ -8,7 +8,7 @@ import {
   forEachPath,
   newFrame,
   proxyState,
-  tracking,
+  switchFrame,
 } from '../core/tracking';
 
 /**
@@ -326,16 +326,14 @@ export class Engine {
     }
 
     const frame = newFrame();
-    const previous = tracking.frame;
-
-    tracking.frame = frame;
+    const previous = switchFrame(frame);
 
     let value: unknown;
 
     try {
       value = subscriber.compute(proxyState(state), frame);
     } finally {
-      tracking.frame = previous;
+      switchFrame(previous);
     }
 
     const deps = finish(frame);

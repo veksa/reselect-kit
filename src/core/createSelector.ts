@@ -7,6 +7,7 @@ import type {
 import { sameValue, sameValueObject } from '../_helpers/sameValue';
 import { isCollecting, registerSweep, SWEEP_INTERVAL, sweepClock } from './sweeper';
 import {
+  currentFrame,
   type Deps,
   type Frame,
   finish,
@@ -20,7 +21,7 @@ import {
   recordProxyWhole,
   StateKind,
   stateKind,
-  tracking,
+  switchFrame,
   unwrap,
 } from './tracking';
 
@@ -518,14 +519,14 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
     let followed = true;
     let proxyResult: unknown;
 
-    tracking.frame = own;
+    switchFrame(own);
 
     try {
       proxyResult = unwrap(resultFunc.apply(null, values), own);
     } catch {
       followed = false;
     } finally {
-      tracking.frame = frame;
+      switchFrame(frame);
     }
 
     const deps = followed ? finish(own) : null;
@@ -698,17 +699,17 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
     const untracked = Array.prototype.slice.call(args) as unknown[];
     untracked[0] = rawOf(state);
 
-    tracking.frame = null;
+    switchFrame(null);
 
     try {
       return (selector as (...all: unknown[]) => unknown).apply(null, untracked);
     } finally {
-      tracking.frame = frame;
+      switchFrame(frame);
     }
   };
 
   function selector(state: unknown): unknown {
-    const frame = tracking.frame;
+    const frame = currentFrame();
 
     return frame === null ? read(state, arguments, null) : readTracked(frame, arguments);
   }
@@ -802,12 +803,12 @@ export function createSelector<InputSelectors extends SelectorArray, Result>(
     } else {
       const own = newFrame();
 
-      tracking.frame = own;
+      switchFrame(own);
 
       try {
         result = evaluate(entry, args, own);
       } finally {
-        tracking.frame = frame;
+        switchFrame(frame);
       }
 
       if (entry.deps === null) {

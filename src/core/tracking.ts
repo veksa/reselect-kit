@@ -64,7 +64,22 @@ interface Meta {
 }
 
 /** The frame reads are recorded into; `null` when nothing is tracked. */
-export const tracking: { frame: Frame | null } = { frame: null };
+let activeFrame: Frame | null = null;
+
+export const currentFrame = (): Frame | null => activeFrame;
+
+/**
+ * Records the reads from here on into the frame, or none of them for `null`,
+ * and returns the frame they went to before: whoever switches must switch back
+ * to it in a `finally`, as the selector it runs may throw.
+ */
+export const switchFrame = (frame: Frame | null): Frame | null => {
+  const previous = activeFrame;
+
+  activeFrame = frame;
+
+  return previous;
+};
 
 /**
  * Where a proxy's meta is kept: on its target, which is what the traps are
@@ -152,7 +167,7 @@ const recordOf = (meta: Meta, frame: Frame): Record => {
 
 /** Records a read of a child; returns whether the parent is used whole. */
 const recordChild = (meta: Meta, key: PropertyKey): boolean => {
-  const frame = tracking.frame;
+  const frame = activeFrame;
 
   if (frame === null) {
     return false;
@@ -173,7 +188,7 @@ const recordChild = (meta: Meta, key: PropertyKey): boolean => {
   return false;
 };
 
-const recordWhole = (meta: Meta, frame: Frame | null = tracking.frame) => {
+const recordWhole = (meta: Meta, frame: Frame | null = activeFrame) => {
   if (frame !== null) {
     recordOf(meta, frame).whole = true;
   }
