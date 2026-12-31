@@ -8,7 +8,8 @@ import { useSelectors } from '../useSelectors';
 import { createSelector } from '../../core/createSelector';
 import { createCachedSelector } from '../../core/createCachedSelector';
 import { createBoundSelector } from '../../createBoundSelector';
-import { engineOf, newSubscriber, setEagerTracking, setWatchdogSample } from '../engine';
+import { engineOf, newSubscriber } from '../engine';
+import { tuning } from '../tuning';
 import { createPropSelector } from '../../createPropSelector';
 import { initGarbageCollector, runSweeps, SWEEP_INTERVAL } from '../../core/sweeper';
 
@@ -117,8 +118,8 @@ const setup = (frozen = false) => {
 // Subscribers are tracked once the main thread is idle; here from their first
 // read, except in the test about that.
 beforeEach(() => {
-  setWatchdogSample(0);
-  setEagerTracking(true);
+  tuning.watchdogSample = 0;
+  tuning.eager = true;
 });
 
 afterEach(() => {
@@ -381,7 +382,7 @@ describe('useSelector tracking', () => {
 
   test('moves a selector reading the state some other way to the root', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    setWatchdogSample(4);
+    tuning.watchdogSample = 4;
     const { store, mount, dispatch } = setup();
 
     // Reads the store directly, which the tracking cannot see.
@@ -401,7 +402,7 @@ describe('useSelector tracking', () => {
 
   test('reports where the hook was called and where the value changed, once per call site', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    setWatchdogSample(4);
+    tuning.watchdogSample = 4;
     const { store, mount, dispatch } = setup();
 
     // Two anonymous selectors, each in a component of its own: both have the
@@ -447,7 +448,7 @@ describe('useSelector tracking', () => {
 
   test('leaves a selector whose cache dropped its entry where it hangs', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    setWatchdogSample(4);
+    tuning.watchdogSample = 4;
     initGarbageCollector();
     const { mount, dispatch } = setup();
 
@@ -488,7 +489,7 @@ describe('useSelector tracking', () => {
 
   test('leaves a deep value whose cache dropped its entry where it hangs', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    setWatchdogSample(4);
+    tuning.watchdogSample = 4;
     initGarbageCollector();
     const { mount, dispatch } = setup();
 
@@ -523,7 +524,7 @@ describe('useSelector tracking', () => {
 
   test('leaves a class instance whose cache dropped its entry where it hangs', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    setWatchdogSample(4);
+    tuning.watchdogSample = 4;
     initGarbageCollector();
     const { mount, dispatch } = setup();
 
@@ -687,7 +688,7 @@ describe('engine', () => {
 
 describe('tracking once idle', () => {
   test('reads as without tracking until the subscriber is tracked', async () => {
-    setEagerTracking(false);
+    tuning.eager = false;
     const { store, mount, dispatch } = setup();
     const readA = vi.fn((s: State) => s.items.a.price);
     const view = probe(readA);
@@ -710,7 +711,7 @@ describe('tracking once idle', () => {
   });
 
   test('learns what a combiner reads when tracked after mounting untracked', () => {
-    setEagerTracking(false);
+    tuning.eager = false;
     const { store, mount, dispatch } = setup();
     const combiner = vi.fn((items: State['items'], id: string) => items[id]?.price);
     const selectPrice = createCachedSelector(
@@ -733,7 +734,7 @@ describe('tracking once idle', () => {
   });
 
   test('tracks the subscribers by itself once idle', async () => {
-    setEagerTracking(false);
+    tuning.eager = false;
     const { mount, dispatch } = setup();
     const readA = vi.fn((s: State) => s.items.a.price);
     const view = probe(readA);
@@ -748,7 +749,7 @@ describe('tracking once idle', () => {
   });
 
   test('waits for a deferred notification instead of asking for slices back to back', () => {
-    setEagerTracking(false);
+    tuning.eager = false;
     vi.useFakeTimers();
 
     try {
@@ -823,7 +824,7 @@ describe('fuzz: tracked reads match plain reads', () => {
   // Seeds above 5 start untracked and are tracked at random steps, so tracked
   // subscribers and ones at the root meet.
   test.each([1, 2, 3, 4, 5, 6, 7, 8])('seed %i', (seed) => {
-    setEagerTracking(seed <= 5);
+    tuning.eager = seed <= 5;
     const next = random(seed);
     const pick = <T>(values: T[]) => values[Math.floor(next() * values.length)];
     const ids = ['a', 'b', 'c', 'd', 'e'];

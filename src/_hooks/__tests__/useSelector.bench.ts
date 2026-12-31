@@ -1,9 +1,18 @@
-import { createElement, Fragment, ReactNode, useCallback, useMemo } from 'react';
+import { createElement, Fragment, ReactNode, useCallback, useMemo, useRef } from 'react';
 import { bench, describe } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { Provider, shallowEqual, useSelector as useReduxSelector } from 'react-redux';
 import { useSelector } from '../useSelector';
-import { useMemoWith } from '../useMemoWith';
+
+const useMemoWith = <T>(value: T, comparator: (a: T, b: T) => boolean) => {
+  const ref = useRef<T>(value);
+
+  if (!comparator(value, ref.current)) {
+    ref.current = value;
+  }
+
+  return ref.current;
+};
 
 // The implementation this hook replaced: `useMemoWith` (useRef) -> `useMemo` ->
 // `useCallback`, three hook slots and two dependency arrays per call site. Kept

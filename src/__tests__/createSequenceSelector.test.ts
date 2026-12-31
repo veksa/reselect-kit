@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest';
 import { createSelector } from '../core/createSelector';
-import { commonState, State } from '../__data__/state';
+import { commonState, State } from '../__testing__/state';
 import { createSequenceSelector } from '../createSequenceSelector';
 
 describe('createSequenceSelector', () => {

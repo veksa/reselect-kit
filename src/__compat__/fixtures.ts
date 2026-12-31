@@ -34,7 +34,6 @@ export const makeState = (): State => {
 };
 
 const productProp = createPropSelector<{ productId: number }>().productId();
-export const lineProp = createPropSelector<{ lineId: number }>().lineId();
 
 export const makeSelectors = () => {
   const offer = createCachedSelector(

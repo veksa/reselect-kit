@@ -1,5 +1,5 @@
 import { createCachedSelector } from '../core/createCachedSelector';
-import { commonState, State } from '../__data__/state';
+import { commonState, State } from '../__testing__/state';
 import { createAdaptedSelector } from '../createAdaptedSelector';
 import { createStructuredSelector } from '../createStructuredSelector';
 import { NamedSelector } from '../types';

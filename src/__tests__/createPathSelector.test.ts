@@ -1,6 +1,6 @@
 import { createCachedSelector } from '../core/createCachedSelector';
 import { createPathSelector } from '../createPathSelector';
-import { commonState, Document, State } from '../__data__/state';
+import { commonState, Document, State } from '../__testing__/state';
 import { isCachedSelector } from '../_helpers/isCachedSelector';
 
 describe('createPathSelector', () => {

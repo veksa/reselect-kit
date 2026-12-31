@@ -8,6 +8,7 @@
   "files": [
     "src",
     "!src/__compat__",
+    "!src/__testing__",
     "!src/**/__tests__",
     "dist"
   ],

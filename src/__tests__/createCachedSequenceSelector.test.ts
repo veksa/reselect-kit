@@ -1,5 +1,5 @@
 import { createCachedSequenceSelector } from '../createCachedSequenceSelector';
-import { commonState, State } from '../__data__/state';
+import { commonState, State } from '../__testing__/state';
 
 describe('createCachedSequenceSelector', () => {
   const personSelector = (state: State, props: { personId: number }) =>

@@ -10,6 +10,7 @@ import {
   proxyState,
   switchFrame,
 } from '../core/tracking';
+import { tuning } from './tuning';
 
 /**
  * Wakes only the hooks whose part of the state changed.
@@ -91,13 +92,6 @@ const NONE: unique symbol = Symbol('none');
 
 const isDev = process.env.NODE_ENV !== 'production';
 
-/**
- * How many subscribers the watchdog checks per dispatch, among those the
- * dispatch did not wake. Each check runs the subscriber's selector on the raw
- * state and compares, so it costs a selector read.
- */
-let watchdogSample = isDev ? 4 : 1;
-
 /** How long a slice of tracking runs at most, in ms. */
 const PROMOTE_SLICE = 5;
 
@@ -137,21 +131,6 @@ const scheduleIdle: (fn: (deadline: IdleDeadline | undefined) => void) => void =
   typeof requestIdleCallback === 'function'
     ? (fn) => requestIdleCallback(fn, { timeout: 1000 })
     : (fn) => setTimeout(() => fn(undefined), 0);
-
-/**
- * Whether new subscribers are tracked from their first read instead of once
- * the main thread is idle; for tests.
- */
-let eager = false;
-
-export const setEagerTracking = (value: boolean): void => {
-  eager = value;
-};
-
-/** Sets how many subscribers the watchdog checks per dispatch; for tests. */
-export const setWatchdogSample = (sample: number): void => {
-  watchdogSample = sample;
-};
 
 const childOf = (value: unknown, key: PropertyKey): unknown =>
   (typeof value === 'object' && value !== null) || typeof value === 'function'
@@ -730,7 +709,7 @@ export class Engine {
    */
   private watch(state: unknown, woken: Subscriber[]) {
     const { subscribers } = this;
-    let checks = Math.min(watchdogSample, subscribers.length);
+    let checks = Math.min(tuning.watchdogSample, subscribers.length);
 
     for (let tries = subscribers.length; checks > 0 && tries > 0; tries--) {
       if (this.cursor >= subscribers.length) {
@@ -829,7 +808,7 @@ export const newSubscriber = (
   woken: 0,
   untrackable: false,
   computedAt: 0,
-  tracked: eager,
+  tracked: tuning.eager,
   queued: false,
   listener: null,
   deps: null,

@@ -2,7 +2,7 @@ import { createSelector } from '../core/createSelector';
 import { createCachedSelector } from '../core/createCachedSelector';
 import { createChainSelector, CreateSelectorOptions } from '../createChainSelector';
 import { createBoundSelector } from '../createBoundSelector';
-import { commonState, MessageStateSegment, PersonStateSegment, State } from '../__data__/state';
+import { commonState, MessageStateSegment, PersonStateSegment, State } from '../__testing__/state';
 import { createPathSelector } from '../createPathSelector';
 import { createPropSelector } from '../createPropSelector';
 import { createKeySelectorCreator } from '../keys/createKeySelectorCreator';

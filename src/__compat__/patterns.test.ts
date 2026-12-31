@@ -13,6 +13,7 @@
 import { ComponentProps, createElement, Profiler, ProfilerOnRenderCallback } from 'react';
 import { act, render } from '@testing-library/react';
 import { createStore } from 'redux';
+import { createSelector } from '../core/createSelector';
 import { createAdaptedSelector } from '../createAdaptedSelector';
 import { createBoundSelector } from '../createBoundSelector';
 import { createCachedSequenceSelector } from '../createCachedSequenceSelector';
@@ -30,7 +31,6 @@ import {
   Decimal,
   defaultChainSelectorOptions,
   Provider,
-  selectorCreator,
 } from './core';
 
 type Offer = { low: Decimal; high: Decimal; ts: number };
@@ -132,12 +132,14 @@ const lineSelector = (state: State, props: { lineId: number }) => state.lines[pr
 
 describe('selector core baseline', () => {
   test('plain selector: decimal result equality and argument memoization', () => {
-    const range = selectorCreator(
+    const { resultEqualityCheck } = createDefaultCachedSelectorOptions();
+    const range = createSelector(
       [
         (state: State, productId: number) => state.offers[productId].low,
         (state: State, productId: number) => state.offers[productId].high,
       ],
       (low, high) => new Decimal((Number(high.value) - Number(low.value)).toFixed(4)),
+      { resultEqualityCheck },
     );
     let state = makeState();
     const r1 = range(state, 1);
