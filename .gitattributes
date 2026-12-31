@@ -3,3 +3,4 @@
 # which makes `oxfmt --check` report every file as unformatted even though the
 # committed content is already correct.
 * text=auto eol=lf
+.shallowlint-baseline.json merge=union

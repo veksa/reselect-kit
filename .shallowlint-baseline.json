@@ -1,0 +1,11 @@
+{
+  "shallowlint": 1,
+  "findings": {
+    "dead-export:src/__compat__/core.ts#selectorCreator": 1,
+    "dead-export:src/__compat__/fixtures.ts#lineProp": 1,
+    "dead-export:src/__data__/state.ts": 9,
+    "dead-export:src/_hooks/engine.ts#setEagerTracking": 1,
+    "dead-export:src/_hooks/engine.ts#setWatchdogSample": 1,
+    "dead-export:src/_hooks/useMemoWith.ts#useMemoWith": 1
+  }
+}
